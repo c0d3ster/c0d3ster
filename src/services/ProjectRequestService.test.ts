@@ -19,7 +19,8 @@ vi.mock('@/utils', () => ({
 }))
 
 // Slug availability is covered by the ProjectName tests
-vi.mock('@/utils/ProjectName', () => ({
+vi.mock('@/utils/ProjectName', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/ProjectName')>()),
   assertProjectNameAvailable: vi.fn(),
 }))
 
@@ -493,6 +494,45 @@ describe('ProjectRequestService', () => {
       ).rejects.toMatchObject({ extensions: { code: 'DUPLICATE_SLUG' } })
 
       expect(mockDbTransaction).not.toHaveBeenCalled()
+    })
+
+    it('should report DUPLICATE_SLUG when the slug index rejects the new project', async () => {
+      mockDbQuery.findFirst.mockResolvedValue({
+        ...mockProjectRequest,
+        status: ProjectStatus.InReview,
+      })
+      mockIsAdminRole.mockReturnValue(true)
+
+      // Two approvals passed the availability check together, this one lost
+      mockDbTransaction.mockImplementation(async (callback) => {
+        return callback({
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([{ id: 'request-123' }]),
+              }),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockReturnValue({
+              returning: vi.fn().mockRejectedValue(
+                Object.assign(new Error('duplicate key value'), {
+                  code: '23505',
+                  constraint: 'uq_projects_slug',
+                })
+              ),
+            }),
+          }),
+        } as any)
+      })
+
+      await expect(
+        projectRequestService.approveProjectRequest(
+          'request-123',
+          'admin-user',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'DUPLICATE_SLUG' } })
     })
 
     it("should prefer the request's explicit features over project-type defaults", async () => {

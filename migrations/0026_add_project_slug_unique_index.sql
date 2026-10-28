@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "uq_projects_slug" ON "projects" USING btree (trim(both '-' from regexp_replace(lower("project_name"), '[^a-z0-9]+', '-', 'g')));
