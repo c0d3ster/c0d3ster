@@ -38,7 +38,8 @@ const mockEnv = vi.hoisted(() => ({
 vi.mock('@/libs/Env', () => ({ Env: mockEnv }))
 
 // Slug availability is covered by the ProjectName tests
-vi.mock('@/utils/ProjectName', () => ({
+vi.mock('@/utils/ProjectName', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/ProjectName')>()),
   assertProjectNameAvailable: vi.fn(),
 }))
 
@@ -542,6 +543,36 @@ describe('ProjectService', () => {
         )
 
         expect(mockAssertProjectNameAvailable).not.toHaveBeenCalled()
+      })
+
+      it('should report DUPLICATE_SLUG when the slug index rejects the rename', async () => {
+        mockDbQuery.findFirst.mockResolvedValue(mockProject)
+        mockDbTransaction.mockImplementation(async (callback) => {
+          return callback({
+            update: vi.fn().mockReturnValue({
+              set: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                  returning: vi.fn().mockRejectedValue(
+                    Object.assign(new Error('duplicate key value'), {
+                      code: '23505',
+                      constraint: 'uq_projects_slug',
+                    })
+                  ),
+                }),
+              }),
+            }),
+            insert: vi.fn(),
+          } as any)
+        })
+
+        await expect(
+          projectService.updateProject(
+            'project-123',
+            { projectName: 'Racing Name' },
+            'client-123',
+            'client'
+          )
+        ).rejects.toMatchObject({ extensions: { code: 'DUPLICATE_SLUG' } })
       })
 
       it('should not rename a project to a name that is already taken', async () => {

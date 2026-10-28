@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   decimal,
@@ -8,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
@@ -113,6 +115,10 @@ export const projects = pgTable(
     requestIdIdx: index('idx_projects_request_id').on(table.requestId),
     clientIdIdx: index('idx_projects_client_id').on(table.clientId),
     developerIdIdx: index('idx_projects_developer_id').on(table.developerId),
+    // Mirrors generateSlug in @/utils: project URLs and repo names come from the slug
+    slugIdx: uniqueIndex('uq_projects_slug').on(
+      sql`trim(both '-' from regexp_replace(lower(${table.projectName}), '[^a-z0-9]+', '-', 'g'))`
+    ),
   })
 )
 

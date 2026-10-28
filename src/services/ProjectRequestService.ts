@@ -13,7 +13,10 @@ import { db } from '@/libs/DB'
 import { getDefaultFeatures } from '@/libs/projectTypeFeatures'
 import { schemas } from '@/models'
 import { isAdminRole } from '@/utils'
-import { assertProjectNameAvailable } from '@/utils/ProjectName'
+import {
+  assertProjectNameAvailable,
+  mapSlugConflict,
+} from '@/utils/ProjectName'
 import { normalizeProjectStatusInput } from '@/utils/ProjectStatus'
 
 export class ProjectRequestService {
@@ -206,8 +209,7 @@ export class ProjectRequestService {
 
     // Check if status is being changed
     const isStatusChange =
-      inputWithStatus.status &&
-      inputWithStatus.status !== request.status
+      inputWithStatus.status && inputWithStatus.status !== request.status
 
     const [updatedRequest] = await db
       .update(schemas.projectRequests)
@@ -296,31 +298,36 @@ export class ProjectRequestService {
         })
       }
 
-      const [created] = await tx
-        .insert(schemas.projects)
-        .values({
-          clientId: request.userId,
-          requestId: id, // Link the project to its original request
-          projectName: request.projectName,
-          title: request.title ?? request.projectName,
-          overview: request.overview,
-          description: request.description,
-          projectType: request.projectType,
-          budget: approval?.budget ?? request.budget,
-          internalNotes: approval?.internalNotes || null,
-          priority: approval?.priority,
-          techStack: approval?.techStack?.length ? approval.techStack : null,
-          startDate: approval?.startDate ? new Date(approval.startDate) : null,
-          estimatedCompletionDate: approval?.estimatedCompletionDate
-            ? new Date(approval.estimatedCompletionDate)
-            : null,
-          // An explicit empty array means the client cleared all features; only
-          // missing/null (no selection made) falls back to the type defaults.
-          features: request.features ?? getDefaultFeatures(request.projectType),
-          status: ProjectStatus.Approved,
-          featured: false,
-        })
-        .returning()
+      const [created] = await mapSlugConflict(
+        tx
+          .insert(schemas.projects)
+          .values({
+            clientId: request.userId,
+            requestId: id, // Link the project to its original request
+            projectName: request.projectName,
+            title: request.title ?? request.projectName,
+            overview: request.overview,
+            description: request.description,
+            projectType: request.projectType,
+            budget: approval?.budget ?? request.budget,
+            internalNotes: approval?.internalNotes || null,
+            priority: approval?.priority,
+            techStack: approval?.techStack?.length ? approval.techStack : null,
+            startDate: approval?.startDate
+              ? new Date(approval.startDate)
+              : null,
+            estimatedCompletionDate: approval?.estimatedCompletionDate
+              ? new Date(approval.estimatedCompletionDate)
+              : null,
+            // An explicit empty array means the client cleared all features; only
+            // missing/null (no selection made) falls back to the type defaults.
+            features:
+              request.features ?? getDefaultFeatures(request.projectType),
+            status: ProjectStatus.Approved,
+            featured: false,
+          })
+          .returning()
+      )
 
       if (!created) {
         throw new GraphQLError('Failed to create project from request', {

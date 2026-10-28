@@ -17,7 +17,10 @@ import {
   isDeveloperOrHigherRole,
   normalizeHttpUrl,
 } from '@/utils'
-import { assertProjectNameAvailable } from '@/utils/ProjectName'
+import {
+  assertProjectNameAvailable,
+  mapSlugConflict,
+} from '@/utils/ProjectName'
 import { normalizeProjectStatusInput } from '@/utils/ProjectStatus'
 
 import type { FileService } from './FileService'
@@ -143,7 +146,8 @@ export class ProjectService {
     // Project owner (client or developer) can always access
     if (
       currentUserId &&
-      (project.clientId === currentUserId || project.developerId === currentUserId)
+      (project.clientId === currentUserId ||
+        project.developerId === currentUserId)
     ) {
       return project
     }
@@ -374,14 +378,16 @@ export class ProjectService {
       typeof nextStatus !== 'undefined' && nextStatus !== project.status
 
     const updatedProject = await db.transaction(async (tx) => {
-      const [proj] = await tx
-        .update(schemas.projects)
-        .set({
-          ...sanitizedInput,
-          updatedAt: new Date(),
-        })
-        .where(eq(schemas.projects.id, id))
-        .returning()
+      const [proj] = await mapSlugConflict(
+        tx
+          .update(schemas.projects)
+          .set({
+            ...sanitizedInput,
+            updatedAt: new Date(),
+          })
+          .where(eq(schemas.projects.id, id))
+          .returning()
+      )
 
       if (isStatusChange && currentUserId) {
         await tx.insert(schemas.statusUpdates).values({
@@ -777,9 +783,7 @@ export class ProjectService {
         ProjectStatus.Approved,
         ProjectStatus.InProgress,
       ]
-      if (
-        !provisionableStatuses.includes(project.status as ProjectStatus)
-      ) {
+      if (!provisionableStatuses.includes(project.status as ProjectStatus)) {
         throw new GraphQLError(
           'Repository can only be provisioned for approved or in-progress projects',
           { extensions: { code: 'INVALID_STATUS' } }
