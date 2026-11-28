@@ -76,7 +76,9 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 |---|---|---|
 | id | uuid pk | |
 | external_run_id | varchar unique | the-modernizer `runId`, e.g. `virginia-beach-va-2026-11-24`; makes re-push idempotent |
-| city, state | varchar | |
+| city, state | varchar | display label; for a circle scan, the city the center falls in |
+| area | json | payload `area` (`SearchArea`: city, zips, circle or boundary), so a run's searched area can be redrawn on the map |
+| scan_request_id | uuid fk scan_requests, nullable | set when the run came from a map scan request (Map-based scans) |
 | ran_at | timestamp | |
 | pitch_threshold | integer | stored per run so old scores keep their meaning |
 | schema_version | integer | payload `version` |
@@ -120,6 +122,7 @@ Re-import rule: an upsert copies the current `score` into `previous_score` (only
 ## Ingest (handoff contract)
 
 - the-modernizer defines `DiscoveryRunExport` (zod, `@modernizer/schema`, version 1, shape in the-modernizer's `docs/prd/lead-map.md`) and adds `pnpm push-run <dir>` that builds it from a run's CSVs and POSTs it.
+- The payload carries `area: SearchArea`, a discriminated union: `{ kind: 'city', city, state }`, `{ kind: 'zips', zips }`, `{ kind: 'circle', center: { latitude, longitude }, radiusMeters }`, `{ kind: 'boundary', type: 'place' | 'zcta', geoid, name }`. v1 runs only produce `city` and `zips`, but the vendored schema accepts all four, so map-based scans need no schema v2.
 - c0d3ster adds a route handler `src/app/api/discovery/runs/route.ts` (not GraphQL: bulk upload, and the CLI stays free of Apollo). It checks `Authorization: Bearer <DISCOVERY_INGEST_TOKEN>` in a new `LeadService`, validates with a vendored copy of the zod schema, and upserts in one transaction.
 - Known-leads lookup: `POST /api/discovery/known` with the same token. Body `{ placeIds: string[] }` (max 500 per call); response lists only the ids c0d3ster already has, each with `lastScoredAt`, `score` and `status`. It never returns ids the caller didn't send, so a leaked token can't dump the lead list, and it exposes nothing beyond what the token can already overwrite. The modernizer calls it after the Places search and before scoring.
 - Skip rule (modernizer side): a known lead is not re-scored when its `status` is anything but `new` (you've visited, pitched or ruled it out) or it was scored within `--rescore-after` days (default 90). Skipped leads still count in the run summary as `skipped_known_count`. `--rescore` forces a full re-score.
@@ -181,7 +184,18 @@ Why not run scans inside c0d3ster now: a city run takes one to two hours, launch
 
 **M3: Conversion and pitch.** Convert to project request, demo command and stored preview link, screenshots in R2.
 
-**M4: Later.** Scans from the website via a worker, re-scan cadence, stale leads, more markets.
+**M4: Later.** Scans from the website (see Map-based scans), then a worker, re-scan cadence, stale leads, more markets.
+
+## Map-based scans (M4)
+
+Pick an area on the leads map and scan it, instead of typing a city or ZIPs into the CLI. c0d3ster owns the picker, the queue and the eventual worker; the-modernizer does the searching (its PRD's "Next phase: map-based scans", tentative N1-N5).
+
+- **Area picker:** on `dashboard/leads`, draw a circle (center plus radius) first, since that matches prospecting around where you're staying. Later, pick a city or ZIP outline (Census `place` and `zcta` boundaries). No counties: Virginia's independent cities (Virginia Beach, Norfolk and about 36 more) belong to no county. Choose verticals; show the cost estimate before queuing.
+- **Why the modernizer tiles:** Places Text Search only takes a hard restriction as a rectangle, and city or ZIP names in the query leak past their edges and cap at 60. The modernizer tiles the area's bounding box, splits truncated tiles, and drops leads outside the shape, so any shape gets full coverage.
+- **`scan_requests` table:** id, area (json `SearchArea`), verticals (json), status (`queued`, `running`, `done`, `failed`), estimated_cost_usd, error text, requested_by fk users, run_id fk `discovery_runs` nullable, created_at, updated_at.
+- **Routes (same `DISCOVERY_INGEST_TOKEN`):** `GET /api/discovery/scan-requests?status=queued` lists work; `PATCH /api/discovery/scan-requests/:id` sets status and error. The pushed run carries the request id and links `run_id`.
+- **Runner:** first the laptop CLI pulls queued requests (`pnpm pull-scans`, modernizer N3). Later a worker (queue plus a box running the same command) picks them up with no contract change; a scan takes one to two hours and launches Chromium, so not a Vercel function.
+- **Map:** pending and finished scans show as their area outline, with status and a link to the run.
 
 ## Linear mapping
 
@@ -191,7 +205,7 @@ Why not run scans inside c0d3ster now: a city run takes one to two hours, launch
 | C0D-5 Research client acquisition channels | Backlog, High | Related. Keep the channel survey; link this PRD for the Modernizer lead source instead of re-researching it. |
 | C0D-7 Stripe refunds and disputes | Backlog | Unrelated. |
 | C0D-6 Hero video | Backlog | Unrelated. |
-| c0d3ster PR #113 project features | Open | Needed for `detected_features` to map cleanly on conversion (M3). |
+| c0d3ster PR #113 project features | Merged 2026-11-24 | Needed for `detected_features` to map cleanly on conversion (M3). |
 | the-modernizer PRs #35, #39, #40 | Open | #35 composite score and #39 coordinates are hard prerequisites for M0/M1; #40 is the research input. |
 
 No Linear project exists for this yet. Under nightlight's Linear mode, milestones need a Project; suggest a "Lead Map" project with M1 to M3 as milestones.
@@ -209,6 +223,12 @@ c0d3ster (team C0D):
 6. **Lead detail sheet with near me, call, directions and status.** Acceptance: tapping a marker shows score, top problems, tel link, maps link, status buttons; status change persists and updates the badge.
 7. **Convert a lead to a project request.** Acceptance: creates a `project_requests` row with features and score summary, links it on the lead, and refuses a second conversion.
 8. **Store lead screenshots in R2.** Acceptance: optional screenshot upload per lead through `FileService`, shown in the detail sheet.
+
+Tentative, M4 (map-based scans):
+
+12. **Add `scan_requests` table and scan request routes.** Acceptance: table per Map-based scans, NEEDS HUMAN for migration; token-authed list (queued) and status update routes; a pushed run with a request id links `run_id` and marks the request done; unit tests cover a bad token and the link. Depends on 3.
+13. **Circle area picker and scan queue on the leads map.** Acceptance: admin draws a circle, picks verticals, sees the estimate and queues a request; pending and finished scans render as outlines with status. Depends on 5, 12, and the-modernizer N4 (estimate).
+14. **Boundary picker (Census city and ZIP outlines).** Acceptance: admin picks a city or ZIP area by name and queues it as `area: { kind: 'boundary' }`. Depends on 13 and the-modernizer N5.
 
 the-modernizer (local TASKS.md):
 
