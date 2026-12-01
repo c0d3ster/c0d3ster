@@ -160,6 +160,54 @@ const createFakeDb = () => {
   return { tx, runs, leadRows, leadInserts, conflictSets }
 }
 
+describe('LeadService.findKnownByPlaceIds', () => {
+  const service = new LeadService()
+  const where = vi.fn()
+
+  beforeEach(() => {
+    where.mockReset()
+    const chain = {
+      from: () => chain,
+      innerJoin: () => chain,
+      where,
+    }
+    vi.mocked(db.select).mockReturnValue(chain as never)
+  })
+
+  it('skips the query for an empty batch', async () => {
+    await expect(service.findKnownByPlaceIds([])).resolves.toEqual([])
+    expect(db.select).not.toHaveBeenCalled()
+  })
+
+  it('returns known leads with the last run time as ISO and nothing else', async () => {
+    where.mockResolvedValue([
+      {
+        placeId: 'A',
+        ranAt: new Date('2026-11-21T14:00:00.000Z'),
+        score: 48.5,
+        status: LeadStatus.Visited,
+      },
+    ])
+
+    const result = await service.findKnownByPlaceIds(['A', 'unknown'])
+
+    expect(result).toEqual([
+      {
+        placeId: 'A',
+        lastScoredAt: '2026-11-21T14:00:00.000Z',
+        score: 48.5,
+        status: LeadStatus.Visited,
+      },
+    ])
+  })
+
+  it('returns an empty list when no id is known', async () => {
+    where.mockResolvedValue([])
+
+    await expect(service.findKnownByPlaceIds(['unknown'])).resolves.toEqual([])
+  })
+})
+
 describe('LeadService.ingestRun', () => {
   const service = new LeadService()
   let fake: ReturnType<typeof createFakeDb>
