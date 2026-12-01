@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
 
+import type { LeadStatus } from '@/graphql/schema'
 import type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
@@ -12,6 +13,14 @@ import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
+
+export type KnownLead = {
+  placeId: string
+  // The last run that saw the lead, as ISO 8601
+  lastScoredAt: string
+  score: number | null
+  status: LeadStatus
+}
 
 export type IngestRunResult = {
   runId: string
@@ -116,6 +125,36 @@ export class LeadService {
       return false
     }
     return timingSafeEqual(provided, secret)
+  }
+
+  /**
+   * Look up which place ids are already leads, so the-modernizer can skip re-scoring them.
+   * Unknown ids are left out of the result.
+   */
+  async findKnownByPlaceIds(placeIds: string[]): Promise<KnownLead[]> {
+    if (placeIds.length === 0) {
+      return []
+    }
+    const rows = await db
+      .select({
+        placeId: leads.placeId,
+        ranAt: schemas.discoveryRuns.ranAt,
+        score: leads.score,
+        status: leads.status,
+      })
+      .from(leads)
+      .innerJoin(
+        schemas.discoveryRuns,
+        eq(leads.lastSeenRunId, schemas.discoveryRuns.id)
+      )
+      .where(inArray(leads.placeId, [...new Set(placeIds)]))
+
+    return rows.map(({ placeId, ranAt, score, status }) => ({
+      placeId,
+      lastScoredAt: ranAt.toISOString(),
+      score,
+      status,
+    }))
   }
 
   /**
