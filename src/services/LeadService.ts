@@ -1,0 +1,174 @@
+import { eq, sql } from 'drizzle-orm'
+
+import type {
+  DiscoveryRunExport,
+  DiscoveryRunExportLead,
+} from '@/libs/discovery'
+
+import { LeadKind } from '@/graphql/schema'
+import { db } from '@/libs/DB'
+import { logger } from '@/libs/Logger'
+import { schemas } from '@/models'
+
+export type IngestRunResult = {
+  runId: string
+  created: number
+  updated: number
+  skipped: number
+}
+
+type LeadInsert = typeof schemas.leads.$inferInsert
+
+// ~20 params per lead keeps a chunk far below Postgres' 65535 bind parameter limit
+const LEAD_CHUNK_SIZE = 500
+
+const { leads } = schemas
+
+// Columns a re-scan refreshes. Never status, activity, file columns or project_request_id: those
+// belong to the visit history a re-scan must keep. Postgres evaluates every SET expression against
+// the old row, so previous_score reads the score and last_seen_run_id from before this run.
+const LEAD_CONFLICT_SET = {
+  name: sql`excluded.name`,
+  vertical: sql`excluded.vertical`,
+  phone: sql`excluded.phone`,
+  address: sql`excluded.address`,
+  city: sql`coalesce(excluded.city, ${leads.city})`,
+  state: sql`coalesce(excluded.state, ${leads.state})`,
+  url: sql`excluded.url`,
+  latitude: sql`excluded.latitude`,
+  longitude: sql`excluded.longitude`,
+  kind: sql`excluded.kind`,
+  reviewCount: sql`excluded.review_count`,
+  rating: sql`excluded.rating`,
+  previousScore: sql`case when ${leads.lastSeenRunId} <> excluded.last_seen_run_id then ${leads.score} else ${leads.previousScore} end`,
+  score: sql`excluded.score`,
+  pitch: sql`excluded.pitch`,
+  signals: sql`excluded.signals`,
+  detectedFeatures: sql`excluded.detected_features`,
+  notes: sql`excluded.notes`,
+  lastSeenRunId: sql`excluded.last_seen_run_id`,
+  updatedAt: sql`now()`,
+}
+
+const blankToNull = (value: string): string | null =>
+  value.trim() === '' ? null : value
+
+// A payload listing a place twice would make one upsert hit the same row twice, which Postgres
+// rejects. The last entry wins.
+const uniqueByPlaceId = (
+  runLeads: DiscoveryRunExportLead[]
+): DiscoveryRunExportLead[] => [
+  ...new Map(runLeads.map((lead) => [lead.placeId, lead])).values(),
+]
+
+const toLeadInsert = (
+  lead: DiscoveryRunExportLead,
+  payload: DiscoveryRunExport,
+  runId: string
+): LeadInsert => ({
+  placeId: lead.placeId,
+  name: lead.name,
+  vertical: blankToNull(lead.vertical),
+  phone: blankToNull(lead.phone),
+  address: blankToNull(lead.address),
+  city: blankToNull(payload.city),
+  state: blankToNull(payload.state),
+  url: lead.url,
+  latitude: lead.latitude,
+  longitude: lead.longitude,
+  kind: lead.kind,
+  reviewCount: lead.reviewCount,
+  rating: lead.rating,
+  score: lead.score,
+  pitch: lead.pitch,
+  signals: lead.signals,
+  detectedFeatures: [
+    ...new Set(lead.detectedFeatures.map(({ feature }) => feature)),
+  ],
+  notes: blankToNull(lead.notes),
+  firstSeenRunId: runId,
+  lastSeenRunId: runId,
+})
+
+const chunk = <T>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size))
+
+export class LeadService {
+  /**
+   * Store a discovery run and upsert its leads on Google place_id. Re-pushing a run is a no-op.
+   */
+  async ingestRun(
+    payload: DiscoveryRunExport,
+    pushedBy: string | null
+  ): Promise<IngestRunResult> {
+    const runLeads = uniqueByPlaceId(payload.leads)
+
+    const result = await db.transaction(async (tx) => {
+      const [run] = await tx
+        .insert(schemas.discoveryRuns)
+        .values({
+          externalRunId: payload.runId,
+          city: blankToNull(payload.city),
+          state: blankToNull(payload.state),
+          area: payload.area,
+          ranAt: new Date(payload.ranAt),
+          pitchThreshold: Math.round(payload.pitchThreshold),
+          schemaVersion: payload.version,
+          leadCount: runLeads.length,
+          pitchCount: payload.coverage.pitchCount,
+          greenfieldCount: runLeads.filter(
+            ({ kind }) => kind === LeadKind.Greenfield
+          ).length,
+          unreachableCount: payload.coverage.unreachableCount,
+          foundCount: payload.coverage.foundCount,
+          filteredCount: payload.coverage.filteredCount,
+          skippedKnownCount: payload.coverage.skippedKnownCount,
+          truncatedQueries: payload.coverage.truncatedQueries,
+          pushedBy,
+        })
+        .onConflictDoNothing({ target: schemas.discoveryRuns.externalRunId })
+        .returning({ id: schemas.discoveryRuns.id })
+
+      if (!run) {
+        const [existing] = await tx
+          .select({ id: schemas.discoveryRuns.id })
+          .from(schemas.discoveryRuns)
+          .where(eq(schemas.discoveryRuns.externalRunId, payload.runId))
+        if (!existing) {
+          throw new Error(`Discovery run ${payload.runId} conflicted but was not found`)
+        }
+        return {
+          runId: existing.id,
+          created: 0,
+          updated: 0,
+          skipped: payload.leads.length,
+        }
+      }
+
+      let created = 0
+      for (const batch of chunk(runLeads, LEAD_CHUNK_SIZE)) {
+        const rows = await tx
+          .insert(leads)
+          .values(batch.map((lead) => toLeadInsert(lead, payload, run.id)))
+          .onConflictDoUpdate({ target: leads.placeId, set: LEAD_CONFLICT_SET })
+          // xmax is 0 only on a freshly inserted row
+          .returning({ inserted: sql<boolean>`(xmax = 0)` })
+        created += rows.filter(({ inserted }) => inserted).length
+      }
+
+      return {
+        runId: run.id,
+        created,
+        updated: runLeads.length - created,
+        skipped: payload.leads.length - runLeads.length,
+      }
+    })
+
+    logger.info('Ingested discovery run', {
+      externalRunId: payload.runId,
+      ...result,
+    })
+    return result
+  }
+}
