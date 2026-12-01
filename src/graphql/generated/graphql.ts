@@ -406,10 +406,11 @@ export enum ProjectFeature {
   AdminDashboard = 'AdminDashboard',
   Analytics = 'Analytics',
   Auth = 'Auth',
+  BrandIdentity = 'BrandIdentity',
   CmsIntegration = 'CmsIntegration',
   ContentCreation = 'ContentCreation',
   CustomApi = 'CustomApi',
-  CustomDesign = 'CustomDesign',
+  CustomUi = 'CustomUi',
   Database = 'Database',
   Deployment = 'Deployment',
   DomainConfig = 'DomainConfig',
@@ -424,6 +425,7 @@ export enum ProjectFeature {
   ResponsiveDesign = 'ResponsiveDesign',
   Reviews = 'Reviews',
   Seo = 'Seo',
+  SiteDesign = 'SiteDesign',
   TechnicalAdvisory = 'TechnicalAdvisory'
 }
 

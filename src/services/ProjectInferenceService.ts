@@ -74,6 +74,12 @@ const FEATURE_GUIDANCE: Partial<Record<ProjectFeature, string>> = {
     'Pick this whenever the deliverable is endpoints that other developers or systems call (always the case for project type "api"), and also when the project receives, exposes, or forwards data to other systems or services even if the request never says "API" (webhook receivers, integrations, data syncing, routing events between services). Do not pick it for the internal backend of a web app.',
   [ProjectFeature.ResponsiveDesign]:
     'Applies to websites and web apps only. Never pick it for a native mobile app or a backend-only service.',
+  [ProjectFeature.SiteDesign]:
+    'Pick this when the client needs the visual design of their pages or screens done. Do not pick it when they say the design is already finished (e.g. a completed Figma file).',
+  [ProjectFeature.BrandIdentity]:
+    'Pick this only when the client says they have no logo, brand colors, or brand identity yet. A redesign or rebuild of an existing business does not need it.',
+  [ProjectFeature.CustomUi]:
+    'Pick this only when the client explicitly asks for custom animation, illustration, or highly interactive bespoke UI. A custom look alone is covered by site design.',
   [ProjectFeature.PaymentProcessing]:
     'Pick this only when the project actually charges or collects money (checkout, subscriptions, invoices, deposits). Do not pick it when the project merely calculates, splits, or displays amounts.',
 }

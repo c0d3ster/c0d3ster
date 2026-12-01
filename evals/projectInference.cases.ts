@@ -31,7 +31,9 @@ const {
   Auth,
   Email,
   ResponsiveDesign,
-  CustomDesign,
+  SiteDesign,
+  BrandIdentity,
+  CustomUi,
   PaymentProcessing,
   EcommercePlatformIntegration,
   CmsIntegration,
@@ -54,7 +56,7 @@ const buildOnly = [
   Auth,
   PaymentProcessing,
   EcommercePlatformIntegration,
-  CustomDesign,
+  SiteDesign,
   AdminDashboard,
   CustomApi,
 ]
@@ -86,7 +88,7 @@ export const inferenceCases: InferenceCase[] = [
     description:
       'Clothing boutique. We want to use Shopify for the catalog and inventory, with a custom branded storefront on top. We have no logo or brand colors yet.',
     acceptableTypes: [ECommerce],
-    requiredFeatures: [EcommercePlatformIntegration, CustomDesign],
+    requiredFeatures: [EcommercePlatformIntegration, BrandIdentity, SiteDesign],
     acceptableFeatures: [
       PaymentProcessing,
       ResponsiveDesign,
@@ -147,7 +149,7 @@ export const inferenceCases: InferenceCase[] = [
     requiredFeatures: [CmsIntegration, Email],
     acceptableFeatures: [
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign,
       Seo,
       FileUploads,
       Analytics,
@@ -168,7 +170,7 @@ export const inferenceCases: InferenceCase[] = [
       ResponsiveDesign,
       Email,
       Deployment,
-      CustomDesign,
+      SiteDesign,
       Analytics,
     ],
     forbiddenFeatures: [Auth, PaymentProcessing, TechnicalAdvisory],
@@ -188,7 +190,7 @@ export const inferenceCases: InferenceCase[] = [
       DomainConfig,
       ContentCreation,
     ],
-    forbiddenFeatures: [CustomDesign, PaymentProcessing, Auth],
+    forbiddenFeatures: [SiteDesign, BrandIdentity, CustomUi, PaymentProcessing, Auth],
   },
 
   // Web apps
@@ -269,8 +271,16 @@ export const inferenceCases: InferenceCase[] = [
     description:
       'An iOS and Android app for logging workouts, tracking personal records, and syncing progress across devices when users sign in. It needs a custom look, we do not have a designer.',
     acceptableTypes: [MobileApp],
-    requiredFeatures: [Database, Auth, CustomDesign],
-    acceptableFeatures: [Email, CustomApi, Analytics, Deployment, FileUploads],
+    requiredFeatures: [Database, Auth, SiteDesign],
+    acceptableFeatures: [
+      Email,
+      CustomApi,
+      Analytics,
+      Deployment,
+      FileUploads,
+      BrandIdentity,
+      CustomUi,
+    ],
     forbiddenFeatures: [
       Seo,
       PaymentProcessing,
@@ -285,7 +295,7 @@ export const inferenceCases: InferenceCase[] = [
       'A tiny phone app that splits a restaurant bill between friends. No accounts, no saving anything.',
     acceptableTypes: [MobileApp],
     requiredFeatures: [],
-    acceptableFeatures: [CustomDesign, Deployment],
+    acceptableFeatures: [SiteDesign, Deployment],
     forbiddenFeatures: [
       Database,
       Auth,
@@ -305,7 +315,7 @@ export const inferenceCases: InferenceCase[] = [
     requiredFeatures: [Auth, CustomApi],
     acceptableFeatures: [
       Database,
-      CustomDesign,
+      SiteDesign,
       Analytics,
       Deployment,
       FileUploads,
@@ -332,7 +342,9 @@ export const inferenceCases: InferenceCase[] = [
     ],
     forbiddenFeatures: [
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign, 
+BrandIdentity, 
+CustomUi,
       Seo,
       PaymentProcessing,
       CmsIntegration,
@@ -349,7 +361,9 @@ export const inferenceCases: InferenceCase[] = [
     acceptableFeatures: [Database, Deployment, PaymentProcessing, Analytics],
     forbiddenFeatures: [
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign, 
+BrandIdentity, 
+CustomUi,
       Seo,
       AdminDashboard,
       Auth,
@@ -369,7 +383,9 @@ export const inferenceCases: InferenceCase[] = [
     acceptableFeatures: [Database, Deployment, Email, Analytics],
     forbiddenFeatures: [
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign, 
+BrandIdentity, 
+CustomUi,
       Seo,
       AdminDashboard,
       CmsIntegration,
@@ -386,7 +402,9 @@ export const inferenceCases: InferenceCase[] = [
     acceptableFeatures: [Database, Deployment, Email, Analytics],
     forbiddenFeatures: [
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign, 
+BrandIdentity, 
+CustomUi,
       Seo,
       AdminDashboard,
       CmsIntegration,
@@ -421,7 +439,9 @@ export const inferenceCases: InferenceCase[] = [
     requiredFeatures: [MaintenanceRetainer],
     acceptableFeatures: [QaLaunchTesting],
     forbiddenFeatures: [
-      CustomDesign,
+      SiteDesign, 
+BrandIdentity, 
+CustomUi,
       AdminDashboard,
       CustomApi,
       TechnicalAdvisory,
@@ -513,7 +533,7 @@ export const inferenceCases: InferenceCase[] = [
       Database,
       Email,
       ResponsiveDesign,
-      CustomDesign,
+      SiteDesign,
       Deployment,
     ],
     forbiddenFeatures: [
@@ -592,7 +612,7 @@ export const inferenceCases: InferenceCase[] = [
     description: 'app',
     acceptableTypes: [WebApp, MobileApp, Other, Consultation],
     requiredFeatures: [],
-    acceptableFeatures: [Auth, Database, ResponsiveDesign, CustomDesign],
+    acceptableFeatures: [Auth, Database, ResponsiveDesign, SiteDesign],
     forbiddenFeatures: [
       PaymentProcessing,
       Seo,
@@ -661,7 +681,7 @@ export const inferenceCases: InferenceCase[] = [
       Email,
       DomainConfig,
       ContentCreation,
-      CustomDesign,
+      SiteDesign,
       PaymentProcessing,
       EcommercePlatformIntegration,
       Database,

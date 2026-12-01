@@ -108,7 +108,7 @@ const DEFAULT_FEATURES_BY_PROJECT_TYPE: Record<ProjectType, ProjectFeature[]> = 
     ProjectFeature.Database,
     ProjectFeature.Auth,
     ProjectFeature.Email,
-    ProjectFeature.CustomDesign,
+    ProjectFeature.SiteDesign,
   ],
   [ProjectType.Api]: [ProjectFeature.Database, ProjectFeature.CustomApi],
   [ProjectType.Maintenance]: [ProjectFeature.MaintenanceRetainer],
@@ -150,7 +150,14 @@ export const projectFeatureGroups: { label: string; features: ProjectFeature[] }
       ProjectFeature.Auth,
       ProjectFeature.Email,
       ProjectFeature.ResponsiveDesign,
-      ProjectFeature.CustomDesign,
+    ],
+  },
+  {
+    label: 'Design',
+    features: [
+      ProjectFeature.SiteDesign,
+      ProjectFeature.BrandIdentity,
+      ProjectFeature.CustomUi,
     ],
   },
   {

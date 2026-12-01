@@ -176,6 +176,13 @@
       "when": 1793946245050,
       "tag": "0024_add_live_project_status",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796070466537,
+      "tag": "0025_split_custom_design_feature",
+      "breakpoints": true
     }
   ]
 }
