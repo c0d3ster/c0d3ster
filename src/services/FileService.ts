@@ -391,7 +391,7 @@ export class FileService {
     placement?: FilePlacement
   }) {
     const [projectFile] = await db
-      .insert(schemas.projectFiles)
+      .insert(schemas.files)
       .values({
         projectId: options.projectId,
         fileName: options.fileName,
@@ -411,17 +411,17 @@ export class FileService {
   }
 
   async getProjectFileRecordByPath(projectId: string, filePath: string) {
-    return await db.query.projectFiles.findFirst({
+    return await db.query.files.findFirst({
       where: and(
-        eq(schemas.projectFiles.projectId, projectId),
-        eq(schemas.projectFiles.filePath, filePath)
+        eq(schemas.files.projectId, projectId),
+        eq(schemas.files.filePath, filePath)
       ),
     })
   }
 
   async getProjectFileRecordById(projectFileId: string) {
-    return await db.query.projectFiles.findFirst({
-      where: eq(schemas.projectFiles.id, projectFileId),
+    return await db.query.files.findFirst({
+      where: eq(schemas.files.id, projectFileId),
     })
   }
 
@@ -430,11 +430,11 @@ export class FileService {
     description: string
   ) {
     const result = await db
-      .delete(schemas.projectFiles)
+      .delete(schemas.files)
       .where(
         and(
-          eq(schemas.projectFiles.projectId, projectId),
-          eq(schemas.projectFiles.description, description)
+          eq(schemas.files.projectId, projectId),
+          eq(schemas.files.description, description)
         )
       )
       .returning()
@@ -447,14 +447,14 @@ export class FileService {
   }
 
   async getProjectFiles(projectId: string) {
-    return await db.query.projectFiles.findMany({
-      where: eq(schemas.projectFiles.projectId, projectId),
+    return await db.query.files.findMany({
+      where: eq(schemas.files.projectId, projectId),
     })
   }
 
   async deleteProjectFileRecord(projectFileId: string) {
     await db
-      .delete(schemas.projectFiles)
-      .where(eq(schemas.projectFiles.id, projectFileId))
+      .delete(schemas.files)
+      .where(eq(schemas.files.id, projectFileId))
   }
 }

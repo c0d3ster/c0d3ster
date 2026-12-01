@@ -175,7 +175,7 @@ vi.mock('@/libs/DB', () => ({
         findFirst: vi.fn(),
         findMany: vi.fn(),
       },
-      projectFiles: {
+      files: {
         findFirst: vi.fn(),
         findMany: vi.fn(),
       },
