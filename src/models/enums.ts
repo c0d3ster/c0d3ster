@@ -3,6 +3,8 @@ import { pgEnum } from 'drizzle-orm/pg-core'
 import {
   DiscountType,
   InvoiceStatus,
+  LeadKind,
+  LeadStatus,
   ProjectPriority,
   ProjectStatus,
   ProjectType,
@@ -54,4 +56,14 @@ export const invoiceStatusEnum = pgEnum(
 export const discountTypeEnum = pgEnum(
   'discount_type',
   Object.values(DiscountType) as [DiscountType, ...DiscountType[]]
+)
+
+// Lead-related enums - derived from GraphQL schema
+export const leadKindEnum = pgEnum(
+  'lead_kind',
+  Object.values(LeadKind) as [LeadKind, ...LeadKind[]]
+)
+export const leadStatusEnum = pgEnum(
+  'lead_status',
+  Object.values(LeadStatus) as [LeadStatus, ...LeadStatus[]]
 )
