@@ -11,7 +11,7 @@ import {
 } from 'type-graphql'
 
 import type { Environment } from '@/graphql/schema'
-import type { ProjectFileRecord } from '@/models'
+import type { FileRecord, UserRecord } from '@/models'
 import type { FileService, ProjectService, UserService } from '@/services'
 
 import { ALLOWED_IMAGE_TYPES, MAX_FILE_SIZE } from '@/constants/file'
@@ -24,6 +24,7 @@ import {
   UserRole,
 } from '@/graphql/schema'
 import { logger } from '@/libs/Logger'
+import { isAdminRole } from '@/utils'
 import {
   isAllowedImageContentType,
   isAllowedProjectFileContentType,
@@ -34,16 +35,16 @@ import {
 
 // environment is passed in (derived from the bucket via FileService.resolveEnvironment())
 // rather than from the key, since keys no longer carry an env prefix.
-const toFileType = (record: ProjectFileRecord, environment: Environment): File => ({
+const toFileType = (record: FileRecord, environment: Environment): File => ({
   id: record.id,
   key: record.filePath,
   fileName: record.fileName,
   originalFileName: record.originalFileName,
   fileSize: record.fileSize ?? 0,
   contentType: record.contentType,
-  uploadedById: record.uploadedBy,
-  projectId: record.projectId,
-  uploadedBy: record.uploadedBy,
+  uploadedById: record.uploadedBy ?? undefined,
+  projectId: record.projectId ?? undefined,
+  uploadedBy: record.uploadedBy ?? undefined,
   environment,
   uploadedAt: record.createdAt.toISOString(),
   caption: record.caption ?? undefined,
@@ -566,13 +567,18 @@ export class FileResolver {
     const fileRecord = await this.fileService.getProjectFileRecordById(id)
     if (!fileRecord) throw new Error('Not found')
 
-    // Throws if the current user has no access to the project (admins and
+    // A file with no project (e.g. a lead asset) is admin-only. Otherwise
+    // this throws if the current user has no access to the project (admins and
     // the project's client/developer are allowed; see ProjectService.getProjectById).
-    await this.projectService.getProjectById(
-      fileRecord.projectId,
-      currentUser.id,
-      currentUser.role
-    )
+    if (!fileRecord.projectId) {
+      if (!isAdminRole(currentUser.role)) throw new Error('Access denied')
+    } else {
+      await this.projectService.getProjectById(
+        fileRecord.projectId,
+        currentUser.id,
+        currentUser.role
+      )
+    }
 
     // The DB row is the source of truth for what files exist, so it must be
     // deleted first and any failure must propagate. The R2 object delete is
@@ -602,24 +608,26 @@ export class FileResolver {
     }
 
     const currentUser = await this.userService.getCurrentUserWithAuth()
-    const canAccess =
-      file.uploadedBy === currentUser.id ||
-      (file.projectId &&
-        (await this.projectService.getProjectById(
-          file.projectId,
-          currentUser.id,
-          currentUser.role
-        ))) ||
-      (() => {
-        try {
-          this.userService.checkPermission(currentUser, UserRole.Admin)
-          return true
-        } catch {
-          return false
-        }
-      })()
-
-    if (!canAccess) throw new Error('Access denied')
+    if (!(await this.canDownload(file, currentUser))) {
+      throw new Error('Access denied')
+    }
     return await this.fileService.generatePresignedDownloadUrl(file.key)
+  }
+
+  // A file with no project (e.g. a lead asset) is admin-only
+  private canDownload = async (
+    { projectId, uploadedBy }: File,
+    currentUser: UserRecord
+  ): Promise<boolean> => {
+    if (isAdminRole(currentUser.role)) return true
+    if (!projectId) return false
+    if (uploadedBy === currentUser.id) return true
+    return Boolean(
+      await this.projectService.getProjectById(
+        projectId,
+        currentUser.id,
+        currentUser.role
+      )
+    )
   }
 }

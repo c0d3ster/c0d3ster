@@ -432,15 +432,15 @@ export class ProjectService {
     const fileMetadata = await this.fileService.getFileMetadata(logoKey)
     if (!fileMetadata) {
       // If metadata is not available, this might be a fresh upload
-      // In that case, we'll skip creating the project_files entry for now
+      // In that case, we'll skip creating the files entry for now
       // The entry will be created later when the file is actually uploaded and processed
       logger.warn(
-        `Could not retrieve file metadata for logo: ${logoKey}. Skipping project_files entry creation.`
+        `Could not retrieve file metadata for logo: ${logoKey}. Skipping files entry creation.`
       )
       return
     }
 
-    // Use FileService to create project_files entry
+    // Use FileService to create files entry
     await this.fileService.createProjectFileRecord({
       projectId,
       fileName: fileMetadata.fileName,

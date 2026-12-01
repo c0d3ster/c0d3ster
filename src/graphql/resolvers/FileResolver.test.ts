@@ -30,8 +30,8 @@ const createMockFile = (overrides = {}) => ({
   ...overrides,
 })
 
-// Mock data factory for project_files DB rows
-const createMockProjectFileRecord = (overrides = {}) => ({
+// Mock data factory for files DB rows
+const createMockFileRecord = (overrides = {}) => ({
   id: 'file-1',
   projectId: 'project-1',
   fileName: 'test-file.jpg',
@@ -187,7 +187,7 @@ describe('FileResolver', () => {
 
   describe('projectFiles', () => {
     it('should return project files when user has access', async () => {
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         caption: 'Homepage',
         placement: 'gallery',
       })
@@ -229,17 +229,17 @@ describe('FileResolver', () => {
     })
 
     it('should exclude logo file records from the results, including orphaned ones', async () => {
-      const currentLogoRecord = createMockProjectFileRecord({
+      const currentLogoRecord = createMockFileRecord({
         id: 'file-logo-current',
         filePath: 'dev/projects/project-1/logo.png',
         description: 'Project logo',
       })
-      const orphanedLogoRecord = createMockProjectFileRecord({
+      const orphanedLogoRecord = createMockFileRecord({
         id: 'file-logo-orphaned',
         filePath: 'dev/projects/project-1/old-logo.png',
         description: 'Project logo',
       })
-      const galleryRecord = createMockProjectFileRecord({
+      const galleryRecord = createMockFileRecord({
         id: 'file-2',
         filePath: 'dev/projects/project-1/gallery.png',
         placement: 'gallery',
@@ -901,7 +901,7 @@ describe('FileResolver', () => {
       const currentUser = createMockUser()
       const fileKey = `projects/project-1/1_brief.pdf`
       const mockProject = createMockProject({ id: 'project-1' })
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         filePath: fileKey,
         caption: 'Project brief',
         placement: 'document',
@@ -962,7 +962,7 @@ describe('FileResolver', () => {
       const currentUser = createMockUser()
       const fileKey = `projects/project-1/1_brief.pdf`
       const mockProject = createMockProject({ id: 'project-1' })
-      const existingRecord = createMockProjectFileRecord({
+      const existingRecord = createMockFileRecord({
         filePath: fileKey,
         caption: 'Project brief',
         placement: 'document',
@@ -1038,7 +1038,7 @@ describe('FileResolver', () => {
     it('should normalize a legacy .doc (CFB) detection to application/msword', async () => {
       const currentUser = createMockUser()
       const fileKey = `projects/project-1/k.doc`
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         filePath: fileKey,
         contentType: 'application/msword',
       })
@@ -1080,7 +1080,7 @@ describe('FileResolver', () => {
     it('should re-scan the full object to resolve an OOXML type when the truncated scan reports generic zip', async () => {
       const currentUser = createMockUser()
       const fileKey = `projects/project-1/k.docx`
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         filePath: fileKey,
         contentType:
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -1134,7 +1134,7 @@ describe('FileResolver', () => {
     it('should accept a plain text upload when sniffing finds no signature but the content looks like text', async () => {
       const currentUser = createMockUser()
       const fileKey = `projects/project-1/notes.txt`
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         filePath: fileKey,
         contentType: 'text/plain',
       })
@@ -1196,7 +1196,7 @@ describe('FileResolver', () => {
   describe('deleteFile', () => {
     it('should delete the DB record and the R2 object when user has access', async () => {
       const currentUser = createMockUser()
-      const mockRecord = createMockProjectFileRecord()
+      const mockRecord = createMockFileRecord()
 
       mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
       mockFileService.getProjectFileRecordById.mockResolvedValue(mockRecord)
@@ -1229,7 +1229,7 @@ describe('FileResolver', () => {
 
     it('should throw error when access denied', async () => {
       const currentUser = createMockUser({ id: 'user-1' })
-      const mockRecord = createMockProjectFileRecord({
+      const mockRecord = createMockFileRecord({
         uploadedBy: 'other-user',
       })
 
@@ -1245,9 +1245,43 @@ describe('FileResolver', () => {
       expect(mockFileService.deleteProjectFileRecord).not.toHaveBeenCalled()
     })
 
+    it('should deny a non-admin deleting a file with no project', async () => {
+      const currentUser = createMockUser({ id: 'user-1' })
+      const mockRecord = createMockFileRecord({
+        projectId: null,
+        uploadedBy: 'user-1',
+      })
+
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+      mockFileService.getProjectFileRecordById.mockResolvedValue(mockRecord)
+
+      await expect(fileResolver.deleteFile('file-1')).rejects.toThrow(
+        'Access denied'
+      )
+      expect(mockProjectService.getProjectById).not.toHaveBeenCalled()
+      expect(mockFileService.deleteProjectFileRecord).not.toHaveBeenCalled()
+    })
+
+    it('should let an admin delete a file with no project', async () => {
+      const currentUser = createMockUser({ role: UserRole.Admin })
+      const mockRecord = createMockFileRecord({ projectId: null })
+
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+      mockFileService.getProjectFileRecordById.mockResolvedValue(mockRecord)
+      mockFileService.deleteProjectFileRecord.mockResolvedValue(undefined)
+      mockFileService.deleteFile.mockResolvedValue(undefined)
+
+      const result = await fileResolver.deleteFile('file-1')
+
+      expect(result).toBe(true)
+      expect(mockFileService.deleteProjectFileRecord).toHaveBeenCalledWith(
+        'file-1'
+      )
+    })
+
     it('should still delete the DB record and return true when the R2 object delete fails', async () => {
       const currentUser = createMockUser()
-      const mockRecord = createMockProjectFileRecord()
+      const mockRecord = createMockFileRecord()
 
       mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
       mockFileService.getProjectFileRecordById.mockResolvedValue(mockRecord)
@@ -1310,6 +1344,43 @@ describe('FileResolver', () => {
         await expect(fileResolver.downloadUrl(file as any)).rejects.toThrow(
           'Access denied'
         )
+      })
+
+      it('should deny a non-admin resolving a file with no project, even its uploader', async () => {
+        const file = createMockFile({
+          key: 'leads/lead-1/logo.png',
+          uploadedBy: 'user-1',
+          projectId: undefined,
+        })
+        const currentUser = createMockUser({ id: 'user-1' })
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+
+        await expect(fileResolver.downloadUrl(file as any)).rejects.toThrow(
+          'Access denied'
+        )
+        expect(mockProjectService.getProjectById).not.toHaveBeenCalled()
+        expect(
+          mockFileService.generatePresignedDownloadUrl
+        ).not.toHaveBeenCalled()
+      })
+
+      it('should let an admin resolve a file with no project', async () => {
+        const file = createMockFile({
+          key: 'leads/lead-1/logo.png',
+          uploadedBy: undefined,
+          projectId: undefined,
+        })
+        const currentUser = createMockUser({ role: UserRole.Admin })
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+        mockFileService.generatePresignedDownloadUrl.mockResolvedValue(
+          'https://presigned-url.com'
+        )
+
+        const result = await fileResolver.downloadUrl(file as any)
+
+        expect(result).toBe('https://presigned-url.com')
       })
     })
   })

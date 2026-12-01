@@ -41,7 +41,7 @@ describe('FileService', () => {
   let fileService: FileService
   const mockDbInsert = vi.mocked(db.insert)
   const mockDbDelete = vi.mocked(db.delete)
-  const mockDbQuery = vi.mocked(db.query.projectFiles)
+  const mockDbQuery = vi.mocked(db.query.files)
   const mockLogger = vi.mocked(logger)
   const mockGetSignedUrl = vi.mocked(getSignedUrl)
 
