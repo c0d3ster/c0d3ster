@@ -1,4 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
+import { Buffer } from 'node:buffer'
+import { timingSafeEqual } from 'node:crypto'
 
 import type {
   DiscoveryRunExport,
@@ -7,6 +9,7 @@ import type {
 
 import { LeadKind } from '@/graphql/schema'
 import { db } from '@/libs/DB'
+import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
 
@@ -94,7 +97,27 @@ const chunk = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, (index + 1) * size))
 
+const BEARER_PREFIX = 'Bearer '
+
 export class LeadService {
+  /**
+   * Check an `Authorization: Bearer <token>` header against DISCOVERY_INGEST_TOKEN in constant time.
+   * Fails closed: an unset token rejects every request.
+   */
+  verifyIngestToken(header: string | null): boolean {
+    const expected = Env.DISCOVERY_INGEST_TOKEN
+    if (!expected || !header?.startsWith(BEARER_PREFIX)) {
+      return false
+    }
+    const provided = Buffer.from(header.slice(BEARER_PREFIX.length).trim())
+    const secret = Buffer.from(expected)
+    // timingSafeEqual throws on unequal lengths
+    if (provided.length !== secret.length) {
+      return false
+    }
+    return timingSafeEqual(provided, secret)
+  }
+
   /**
    * Store a discovery run and upsert its leads on Google place_id. Re-pushing a run is a no-op.
    */
