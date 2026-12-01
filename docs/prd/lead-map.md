@@ -65,7 +65,9 @@ Reuse as is. No scoring logic moves into c0d3ster.
 
 ## Data model (c0d3ster, Drizzle)
 
-Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:generate`, rename the migration, fix the journal tag, `pnpm db:migrate`. New file `src/models/leads.ts`, exported from `src/models/index.ts`. Enums derive from type-graphql enums in `src/graphql/schema/lead.ts`, like the existing ones in `src/models/enums.ts`.
+Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:generate`, rename the migration, fix the journal tag, `pnpm db:migrate`. New file `src/models/leads.ts`, exported from `src/models/index.ts`.
+
+**Files:** lead assets share one table with project files. `project_files` is renamed to `files`, with `project_id` and `uploaded_by` made nullable; a file with no `project_id` is admin-only. GraphQL names (`ProjectFile`, `projectFiles`) and R2 keys don't change. One table means no second file model and no loose key columns on leads. Enums derive from type-graphql enums in `src/graphql/schema/lead.ts`, like the existing ones in `src/models/enums.ts`.
 
 **Enums**
 
@@ -80,7 +82,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 | external_run_id | varchar unique | the-modernizer `runId`, e.g. `virginia-beach-va-2026-11-24`; makes re-push idempotent |
 | city, state | varchar | display label; for a circle scan, the city the center falls in |
 | area | json | payload `area` (`SearchArea`: city, zips, circle or boundary), so a run's searched area can be redrawn on the map |
-| scan_request_id | uuid fk scan_requests, nullable | set when the run came from a map scan request (Map-based scans) |
+| scan_request_id | uuid, nullable (FK added with `scan_requests`) | set when the run came from a map scan request (Map-based scans) |
 | ran_at | timestamp | |
 | pitch_threshold | integer | stored per run so old scores keep their meaning |
 | schema_version | integer | payload `version` |
@@ -88,7 +90,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 | found_count, filtered_count, skipped_known_count | integer | coverage funnel, see Run coverage |
 | truncated_queries | json | queries that hit the 60-result cap, e.g. `["restaurant 23451 VA"]` |
 | cost_usd | decimal(10,2) | model spend reported by the run, nullable |
-| pushed_by | uuid fk users | the admin the ingest token maps to |
+| pushed_by | uuid fk users, nullable | null in v1: one admin and no token-to-user mapping |
 | created_at | timestamp | |
 
 **`leads`**
@@ -176,8 +178,8 @@ Why not run scans inside c0d3ster now: a city run takes one to two hours, launch
 
 - **Scored leads:** from the detail panel, "Generate demo" shows the exact CLI command (`pnpm modernize <url> --local`, or the Lovable mode). v1 is copy and run; a later version can store the generated preview URL on the lead. The pitch is the current-site screenshot next to the modernized home page, using the per-vertical framing in `docs/market-discovery.md` (trades: more leads from Google; professional services: credibility and trust).
 - **Greenfield leads:** no demo possible; show similar past work. Framing: your competitors are findable online and you are not.
-- **Conversion:** only after you've talked to the business and it's interested. "Convert" creates a `project_requests` row pre-filled from the lead: `projectName` from the business, `features` from `detected_features`, the score summary in `additionalInfo`, and the extracted logo and hero. `project_requests` has no logo column today (`projects.logo` does), so this adds one or links the files to the request. It then links `leads.project_request_id`. `project_requests.user_id` is required, so the request is created under the admin and reassigned when the owner claims it.
-- **Project request email:** conversion sends one email (Resend, like the invoice email in `src/emails/`) to the lead's email, or to one you type in at conversion when none was found. It shows the pre-filled request and links to sign up and claim it. Sending sets the lead to `request_sent`; claiming reassigns the request to the new user and sets `won`. No email address means no conversion.
+- **Conversion:** only after you've talked to the business and it's interested. "Convert" creates a `project_requests` row pre-filled from the lead: `projectName` from the business, `features` from `detected_features`, the score summary in `additionalInfo`, and the extracted logo and hero. `project_requests` gains nullable `logo_file_id` and `hero_file_id` FKs to `files` for them. It then links `leads.project_request_id`. `project_requests.user_id` is required, so the request is created under the admin and reassigned when the owner claims it.
+- **Project request email:** conversion sends one email (Resend, like the invoice email in `src/emails/`) to the lead's email, or to one you type in at conversion when none was found. It shows the pre-filled request and links to sign up and claim it. The link carries a single-use `claim_token` stored on `project_requests` with `claimed_at`; whoever signs in with it claims the request, whatever their account email. Sending sets the lead to `request_sent`; claiming reassigns the request to the new user and sets `won`. No email address means no conversion.
 - **Compliance:** cold-calling business numbers is allowed in general, but texting or autodialed calls to mobile numbers need consent under the TCPA, and Virginia has its own telephone solicitation law. Not verified for this use; get a quick legal check before any calling or texting campaign. `do_not_contact` is a hard status that hides call buttons. In-person visits carry no such constraint.
 
 ## Milestones
@@ -207,7 +209,7 @@ Pick an area on the leads map and scan it, instead of typing a city or ZIPs into
 
 | Issue | Status | How it relates |
 |---|---|---|
-| Lead Map project (P-C0D-2) | Created 2026-12-01 | C0D-9 to C0D-20, mapped per unit under Proposed issues. |
+| Lead Map project (P-C0D-2) | Created 2026-12-01 | C0D-9 to C0D-21, mapped per unit under Proposed issues. Stacks: `lead-ingest` (C0D-9 to C0D-12), `lead-map` (C0D-13 to C0D-15), `lead-conversion` (C0D-16, C0D-17, C0D-21), `map-scans` (C0D-18). C0D-19 and C0D-20 wait on the-modernizer N4 and N5. C0D-22 (files table) was folded into C0D-9. |
 | C0D-8 Design the Modernizer greenfield-leads handoff | Done 2026-12-01 | Closed as answered by this PRD: transport (push to route), ingestion (zod validation), dedupe (`place_id`), data model and ownership are decided here. Compliance stays open as question 7. |
 | C0D-5 Research client acquisition channels | Backlog, High | Related. Keep the channel survey; link this PRD for the Modernizer lead source instead of re-researching it. |
 | C0D-7 Stripe refunds and disputes | Backlog | Unrelated. |
@@ -219,7 +221,7 @@ Pick an area on the leads map and scan it, instead of typing a city or ZIPs into
 
 c0d3ster (team C0D, Linear ids in brackets):
 
-1. **Add lead and discovery run tables.** [C0D-9] Acceptance: `src/models/leads.ts` defines `discovery_runs`, `leads`, `lead_activity` and the two enums as above (including `email`, the brand asset columns and `request_sent`); marked NEEDS HUMAN for migration.
+1. **Generalize `project_files` into `files`, and add lead and discovery run tables.** [C0D-9] Acceptance: `project_files` becomes `files` per Data model, with a test that a non-admin can't resolve a file with no project; `src/models/leads.ts` defines `discovery_runs`, `leads`, `lead_activity` and the two enums as above (including `email`, the brand asset columns and `request_sent`); marked NEEDS HUMAN for migration.
 2. **Add `LeadService` with idempotent run ingest.** [C0D-10] Acceptance: pushing the same payload twice leaves one run and unchanged lead counts; a second run moves the old score to `previous_score`, updates `score` and `signals`, and keeps statuses; unit tests cover both.
 3. **Add `/api/discovery/runs` ingest route with token auth.** [C0D-11] Acceptance: rejects a missing or wrong `DISCOVERY_INGEST_TOKEN` with 401 and an invalid payload with 400; valid payload calls `LeadService`.
 3a. **Add `/api/discovery/known` lookup route.** [C0D-12] Acceptance: same token auth; returns `lastScoredAt`, `score`, `status` only for sent `placeIds` that exist; over 500 ids is a 400; unit tests cover unknown ids, a mixed batch and a bad token.
@@ -227,7 +229,7 @@ c0d3ster (team C0D, Linear ids in brackets):
 5. **Build admin lead map page.** [C0D-14] Acceptance: `dashboard/leads` renders MapLibre with clustered markers per the marker table, filters, and admin-only nav; works at phone width.
 6. **Lead detail sheet with near me, call, directions and status.** [C0D-15] Acceptance: tapping a marker shows score, top problems, tel link, maps link, status buttons; status change persists and updates the badge.
 8. **Store lead screenshot, logo and hero in R2.** [C0D-17] Acceptance: token-authed `POST /api/discovery/runs/:id/assets` stores each optional file through `FileService` and links it on the lead; the detail sheet shows the screenshot and logo, and flags `has_logo = false` as a branding opportunity. Unit tests cover a bad token and a partial upload. Depends on 2.
-7. **Convert a lead to a project request.** [C0D-16] Acceptance: creates a `project_requests` row with features, score summary, logo and hero, links it on the lead, and refuses a second conversion. Depends on 6 and 8.
+7. **Convert a lead to a project request.** [C0D-16] Acceptance: creates a `project_requests` row with features, score summary, logo and hero, links it on the lead, and refuses a second conversion. Depends on 6. Runs before 8 (Linear dispatches a stack in creation order); it copies whatever logo and hero ids the lead has, null until 8 uploads them.
 7a. **Send the project request email and track `request_sent`.** [C0D-21] Acceptance: conversion requires an email (the lead's, or one entered in the convert form); sends one Resend email with the pre-filled request and a sign-up link that claims it; sets the lead to `request_sent`; claiming reassigns `project_requests.user_id` and sets `won`. Unit tests cover no email, a send failure (lead status unchanged) and the claim. Depends on 7.
 
 Tentative, M4 (map-based scans):
@@ -256,4 +258,4 @@ the-modernizer (local TASKS.md):
 6. Which Virginia markets after Virginia Beach, and in what order?
 7. Legal check on calling and texting rules before any phone campaign.
 8. ~~Close C0D-8 as answered by this PRD, or narrow it to compliance?~~ Closed 2026-12-01; compliance stays here as question 7.
-9. Where does the claim link land for an owner who already has a c0d3ster account under a different email?
+9. ~~Where does the claim link land for an owner who already has a c0d3ster account under a different email?~~ Decided 2026-12-01: whoever signs in with the link claims it, whatever their email. The token is single-use.
