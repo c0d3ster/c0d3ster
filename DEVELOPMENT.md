@@ -77,6 +77,9 @@ GITHUB_APP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
 
 # Project Provisioning (Vercel)
 VERCEL_TOKEN=your_vercel_personal_access_token
+
+# Lead discovery ingest (the-modernizer's `pnpm push-run` sends it as a Bearer token; use the same value there)
+DISCOVERY_INGEST_TOKEN=your_random_ingest_token   # e.g. openssl rand -hex 32; unset rejects every push
 ```
 
 #### GitHub App for bootstrapping new repos
