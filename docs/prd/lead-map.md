@@ -1,6 +1,6 @@
 # PRD: Lead Map
 
-Status: draft, 2026-11-23. Owner: c0d3ster admin. First market: Virginia (Virginia Beach first, then Hampton Roads and Winchester).
+Status: draft, 2026-11-23, updated 2026-12-01 (issues created in Linear project Lead Map, P-C0D-2). Owner: c0d3ster admin. First market: Virginia (Virginia Beach first, then Hampton Roads and Winchester).
 
 Inputs this builds on:
 
@@ -23,7 +23,7 @@ The Modernizer can find local businesses and score how dated their sites are, bu
 ## Non-goals (v1)
 
 - Starting scans from the website (option B in the original research). Runs stay a local CLI.
-- Automated email or SMS outreach. The Modernizer's outreach package (its task #9) and deliverability decisions stay separate.
+- Cold email or SMS outreach. The Modernizer's outreach package (its task #9) and deliverability decisions stay separate. The one email c0d3ster sends a lead is the project request email, after you've talked to the business and it's interested (see Conversion).
 - Multi-user sales teams, assignment, or territories.
 - Showing scores or the map to clients. Admin only.
 - Making The Modernizer a standalone product.
@@ -58,7 +58,9 @@ Reuse as is. No scoring logic moves into c0d3ster.
 - **Composite score** (`computeFinalScore`, PR #35), 0 to 100, lower is a better prospect. Weights (`COMPOSITE_WEIGHTS` in `@modernizer/schema`): visual 0.5, static v2 0.1, PSI code 0.1, SEO 0.1, accessibility 0.1, best practices 0.1. Missing signals drop out and the rest are reweighted. `pitch = score < 81` (`PITCH_THRESHOLD`, calibrated on the Site Rating Bench).
 - **Visual score** comes from `packages/design-guide` (rubric and per-vertical profiles, 100-point deductions) applied to Playwright screenshots by `packages/discovery/src/visual-score`. It is the one LLM step in scoring.
 - **Detected features** (`detectProjectFeatures`: booking, chat, reviews) map onto c0d3ster's project features (see open PR c0d3ster#113), so a lead arrives pre-filled.
-- **Crawl budget:** homepage plus the browser inspection only, not a full-site crawl. Full crawl and extraction happen only for a lead worth a demo (see Outreach handoff).
+- **Contact email** (new, not built): Places doesn't return emails, and discovery doesn't record one today. The browser inspection only describes `mailto:` links as "opens an email" (`detect-features.ts`), and the extractor reads a footer email only for a demo. Inspection should keep the first business address it finds (`mailto:` links, then visible addresses on the homepage and a linked contact page), and the export carries it as `email`.
+- **Screenshot, logo and hero** (new, not built): the inspection already has the page open in Playwright, so it keeps the homepage screenshot and extracts the logo (header image or SVG marked as a logo by alt, class or file name, then `og:logo` or the favicon as a fallback) and the preferred hero (the largest image above the fold, then `og:image`). Whether a real logo was found is itself a signal: a lead with no logo is a candidate for logo and branding work, so it's recorded as `hasLogo`.
+- **Crawl budget:** homepage plus the browser inspection only (and one linked contact page for the email), not a full-site crawl. Full crawl and extraction happen only for a lead worth a demo (see Outreach handoff).
 - **Cost and time** (estimated in the original research, not yet measured on a ZIP-split run): about $0.03 per site for visual scoring, so about $9 for 300 sites; PSI is free with a key (25,000 queries/day per the-modernizer doc) but dominates wall-clock; plan on one to two hours per large-city run.
 
 ## Data model (c0d3ster, Drizzle)
@@ -68,7 +70,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 **Enums**
 
 - `lead_kind`: `scored`, `greenfield`, `unreachable`
-- `lead_status`: `new`, `visited`, `pitched`, `follow_up`, `won`, `not_interested`, `do_not_contact`
+- `lead_status`: `new`, `visited`, `pitched`, `follow_up`, `request_sent`, `won`, `not_interested`, `do_not_contact`. `request_sent` means the lead was converted and the project request email went out; it becomes `won` when the owner signs up and claims the request.
 
 **`discovery_runs`**
 
@@ -96,6 +98,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 | id | uuid pk | |
 | place_id | varchar unique | upsert key |
 | name, vertical, phone, address, city, state | varchar | |
+| email | varchar, nullable | found during inspection; can be entered by hand at conversion |
 | url | text, nullable | null for greenfield |
 | latitude, longitude | double precision, nullable | index on (latitude, longitude); PostGIS not needed at this scale |
 | kind | lead_kind | latest run's view |
@@ -107,7 +110,9 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 | signals | json | latest breakdown (`visual`, `staticV2`, `code`, `seo`, `accessibility`, `bestPractices`, `performance`) |
 | detected_features | json | `ProjectFeature[]`-compatible |
 | notes | text | machine notes from the run, e.g. `no_ssl` |
-| screenshot_file_id | uuid fk files, nullable | R2 via `FileService` |
+| screenshot_file_id | uuid fk files, nullable | homepage screenshot from the run, R2 via `FileService` |
+| logo_file_id, hero_file_id | uuid fk files, nullable | extracted by the-modernizer, R2 via `FileService`; carried to the project request on conversion |
+| has_logo | boolean, nullable | null when not inspected; false suggests logo and branding work |
 | status | lead_status, default `new` | denormalized from latest activity for fast filters |
 | first_seen_run_id, last_seen_run_id | uuid fk discovery_runs | |
 | project_request_id | uuid fk project_requests, nullable | set on conversion |
@@ -127,7 +132,7 @@ Re-import rule: an upsert copies the current `score` into `previous_score` (only
 - Known-leads lookup: `POST /api/discovery/known` with the same token. Body `{ placeIds: string[] }` (max 500 per call); response lists only the ids c0d3ster already has, each with `lastScoredAt`, `score` and `status`. It never returns ids the caller didn't send, so a leaked token can't dump the lead list, and it exposes nothing beyond what the token can already overwrite. The modernizer calls it after the Places search and before scoring.
 - Skip rule (modernizer side): a known lead is not re-scored when its `status` is anything but `new` (you've visited, pitched or ruled it out) or it was scored within `--rescore-after` days (default 90). Skipped leads still count in the run summary as `skipped_known_count`. `--rescore` forces a full re-score.
 - Offline fallback: `--skip-seen <dir...>` does the same against earlier runs' output folders when c0d3ster is unreachable or not set up yet.
-- Screenshots: optional second step, `POST /api/discovery/runs/:id/screenshots` per lead, stored through `FileService` to R2. v1 can skip them.
+- Brand assets: second step after the run push, `POST /api/discovery/runs/:id/assets` per lead with the screenshot, logo and hero (each optional), stored through `FileService` to R2 and linked on the lead. Same token. M1 can ship without it; M3 needs it.
 - Fallback for the first trip if the page is not ready: import `candidates.csv` (pitch only) and `greenfield-leads.csv` into Google My Maps as two layers.
 
 ## Run coverage
@@ -171,7 +176,8 @@ Why not run scans inside c0d3ster now: a city run takes one to two hours, launch
 
 - **Scored leads:** from the detail panel, "Generate demo" shows the exact CLI command (`pnpm modernize <url> --local`, or the Lovable mode). v1 is copy and run; a later version can store the generated preview URL on the lead. The pitch is the current-site screenshot next to the modernized home page, using the per-vertical framing in `docs/market-discovery.md` (trades: more leads from Google; professional services: credibility and trust).
 - **Greenfield leads:** no demo possible; show similar past work. Framing: your competitors are findable online and you are not.
-- **Conversion:** "Convert" creates a `project_requests` row with `projectName` from the business, `features` from `detected_features`, and the score summary in `additionalInfo`, then links `leads.project_request_id`. `project_requests.user_id` is required, so v1 creates the request under the admin and reassigns it when the business owner signs up (open question).
+- **Conversion:** only after you've talked to the business and it's interested. "Convert" creates a `project_requests` row pre-filled from the lead: `projectName` from the business, `features` from `detected_features`, the score summary in `additionalInfo`, and the extracted logo and hero. `project_requests` has no logo column today (`projects.logo` does), so this adds one or links the files to the request. It then links `leads.project_request_id`. `project_requests.user_id` is required, so the request is created under the admin and reassigned when the owner claims it.
+- **Project request email:** conversion sends one email (Resend, like the invoice email in `src/emails/`) to the lead's email, or to one you type in at conversion when none was found. It shows the pre-filled request and links to sign up and claim it. Sending sets the lead to `request_sent`; claiming reassigns the request to the new user and sets `won`. No email address means no conversion.
 - **Compliance:** cold-calling business numbers is allowed in general, but texting or autodialed calls to mobile numbers need consent under the TCPA, and Virginia has its own telephone solicitation law. Not verified for this use; get a quick legal check before any calling or texting campaign. `do_not_contact` is a hard status that hides call buttons. In-person visits carry no such constraint.
 
 ## Milestones
@@ -182,7 +188,7 @@ Why not run scans inside c0d3ster now: a city run takes one to two hours, launch
 
 **M2: Map MVP.** Admin `dashboard/leads` page, markers, filters, detail sheet, near me, status and notes.
 
-**M3: Conversion and pitch.** Convert to project request, demo command and stored preview link, screenshots in R2.
+**M3: Conversion and pitch.** Screenshot, logo and hero in R2; convert to project request; project request email and `request_sent`; demo command and stored preview link.
 
 **M4: Later.** Scans from the website (see Map-based scans), then a worker, re-scan cadence, stale leads, more markets.
 
@@ -201,34 +207,34 @@ Pick an area on the leads map and scan it, instead of typing a city or ZIPs into
 
 | Issue | Status | How it relates |
 |---|---|---|
-| C0D-8 Design the Modernizer greenfield-leads handoff | Backlog, High | Superseded in scope by this PRD: transport (push to route), ingestion (zod validation), dedupe (`place_id`), data model, ownership are decided here. Remaining open part: compliance detail. Suggest closing it as done by this PRD, or narrowing it to compliance. Note it predates scored leads: the handoff now covers all three CSVs, not only greenfield. |
+| Lead Map project (P-C0D-2) | Created 2026-12-01 | C0D-9 to C0D-20, mapped per unit under Proposed issues. |
+| C0D-8 Design the Modernizer greenfield-leads handoff | Done 2026-12-01 | Closed as answered by this PRD: transport (push to route), ingestion (zod validation), dedupe (`place_id`), data model and ownership are decided here. Compliance stays open as question 7. |
 | C0D-5 Research client acquisition channels | Backlog, High | Related. Keep the channel survey; link this PRD for the Modernizer lead source instead of re-researching it. |
 | C0D-7 Stripe refunds and disputes | Backlog | Unrelated. |
 | C0D-6 Hero video | Backlog | Unrelated. |
 | c0d3ster PR #113 project features | Merged 2026-11-24 | Needed for `detected_features` to map cleanly on conversion (M3). |
 | the-modernizer PRs #35, #39, #40 | Open | #35 composite score and #39 coordinates are hard prerequisites for M0/M1; #40 is the research input. |
 
-No Linear project exists for this yet. Under nightlight's Linear mode, milestones need a Project; suggest a "Lead Map" project with M1 to M3 as milestones.
+## Proposed issues
 
-## Proposed new issues (not created)
+c0d3ster (team C0D, Linear ids in brackets):
 
-c0d3ster (team C0D):
-
-1. **Add lead and discovery run tables.** Acceptance: `src/models/leads.ts` defines `discovery_runs`, `leads`, `lead_activity` and the two enums as above; marked NEEDS HUMAN for migration.
-2. **Add `LeadService` with idempotent run ingest.** Acceptance: pushing the same payload twice leaves one run and unchanged lead counts; a second run moves the old score to `previous_score`, updates `score` and `signals`, and keeps statuses; unit tests cover both.
-3. **Add `/api/discovery/runs` ingest route with token auth.** Acceptance: rejects a missing or wrong `DISCOVERY_INGEST_TOKEN` with 401 and an invalid payload with 400; valid payload calls `LeadService`.
-3a. **Add `/api/discovery/known` lookup route.** Acceptance: same token auth; returns `lastScoredAt`, `score`, `status` only for sent `placeIds` that exist; over 500 ids is a 400; unit tests cover unknown ids, a mixed batch and a bad token.
-4. **Add lead GraphQL schema, resolvers and `leadApiClient`.** Acceptance: admin-only `leads(filter)`, `discoveryRuns`, `setLeadStatus`; non-admin gets a permission error; codegen committed.
-5. **Build admin lead map page.** Acceptance: `dashboard/leads` renders MapLibre with clustered markers per the marker table, filters, and admin-only nav; works at phone width.
-6. **Lead detail sheet with near me, call, directions and status.** Acceptance: tapping a marker shows score, top problems, tel link, maps link, status buttons; status change persists and updates the badge.
-7. **Convert a lead to a project request.** Acceptance: creates a `project_requests` row with features and score summary, links it on the lead, and refuses a second conversion.
-8. **Store lead screenshots in R2.** Acceptance: optional screenshot upload per lead through `FileService`, shown in the detail sheet.
+1. **Add lead and discovery run tables.** [C0D-9] Acceptance: `src/models/leads.ts` defines `discovery_runs`, `leads`, `lead_activity` and the two enums as above (including `email`, the brand asset columns and `request_sent`); marked NEEDS HUMAN for migration.
+2. **Add `LeadService` with idempotent run ingest.** [C0D-10] Acceptance: pushing the same payload twice leaves one run and unchanged lead counts; a second run moves the old score to `previous_score`, updates `score` and `signals`, and keeps statuses; unit tests cover both.
+3. **Add `/api/discovery/runs` ingest route with token auth.** [C0D-11] Acceptance: rejects a missing or wrong `DISCOVERY_INGEST_TOKEN` with 401 and an invalid payload with 400; valid payload calls `LeadService`.
+3a. **Add `/api/discovery/known` lookup route.** [C0D-12] Acceptance: same token auth; returns `lastScoredAt`, `score`, `status` only for sent `placeIds` that exist; over 500 ids is a 400; unit tests cover unknown ids, a mixed batch and a bad token.
+4. **Add lead GraphQL schema, resolvers and `leadApiClient`.** [C0D-13] Acceptance: admin-only `leads(filter)`, `discoveryRuns`, `setLeadStatus`; non-admin gets a permission error; codegen committed.
+5. **Build admin lead map page.** [C0D-14] Acceptance: `dashboard/leads` renders MapLibre with clustered markers per the marker table, filters, and admin-only nav; works at phone width.
+6. **Lead detail sheet with near me, call, directions and status.** [C0D-15] Acceptance: tapping a marker shows score, top problems, tel link, maps link, status buttons; status change persists and updates the badge.
+8. **Store lead screenshot, logo and hero in R2.** [C0D-17] Acceptance: token-authed `POST /api/discovery/runs/:id/assets` stores each optional file through `FileService` and links it on the lead; the detail sheet shows the screenshot and logo, and flags `has_logo = false` as a branding opportunity. Unit tests cover a bad token and a partial upload. Depends on 2.
+7. **Convert a lead to a project request.** [C0D-16] Acceptance: creates a `project_requests` row with features, score summary, logo and hero, links it on the lead, and refuses a second conversion. Depends on 6 and 8.
+7a. **Send the project request email and track `request_sent`.** [C0D-21] Acceptance: conversion requires an email (the lead's, or one entered in the convert form); sends one Resend email with the pre-filled request and a sign-up link that claims it; sets the lead to `request_sent`; claiming reassigns `project_requests.user_id` and sets `won`. Unit tests cover no email, a send failure (lead status unchanged) and the claim. Depends on 7.
 
 Tentative, M4 (map-based scans):
 
-12. **Add `scan_requests` table and scan request routes.** Acceptance: table per Map-based scans, NEEDS HUMAN for migration; token-authed list (queued) and status update routes; a pushed run with a request id links `run_id` and marks the request done; unit tests cover a bad token and the link. Depends on 3.
-13. **Circle area picker and scan queue on the leads map.** Acceptance: admin draws a circle, picks verticals, sees the estimate and queues a request; pending and finished scans render as outlines with status. Depends on 5, 12, and the-modernizer N4 (estimate).
-14. **Boundary picker (Census city and ZIP outlines).** Acceptance: admin picks a city or ZIP area by name and queues it as `area: { kind: 'boundary' }`. Depends on 13 and the-modernizer N5.
+12. **Add `scan_requests` table and scan request routes.** [C0D-18] Acceptance: table per Map-based scans, NEEDS HUMAN for migration; token-authed list (queued) and status update routes; a pushed run with a request id links `run_id` and marks the request done; unit tests cover a bad token and the link. Depends on 3.
+13. **Circle area picker and scan queue on the leads map.** [C0D-19] Acceptance: admin draws a circle, picks verticals, sees the estimate and queues a request; pending and finished scans render as outlines with status. Depends on 5, 12, and the-modernizer N4 (estimate).
+14. **Boundary picker (Census city and ZIP outlines).** [C0D-20] Acceptance: admin picks a city or ZIP area by name and queues it as `area: { kind: 'boundary' }`. Depends on 13 and the-modernizer N5.
 
 the-modernizer (local TASKS.md):
 
@@ -236,15 +242,18 @@ the-modernizer (local TASKS.md):
 9a. **Report run coverage.** Acceptance: each query records whether it hit the 60-result cap; the run prints the funnel counts and truncated queries and writes them to a `run-summary.json`; tests with mocked Places pages.
 9b. **Skip known leads before scoring.** Acceptance: `--skip-seen <dir...>` drops `place_id`s found in earlier runs' output; with `C0D3STER_URL` and the token set, known leads come from `/api/discovery/known` instead, applying the skip rule (`--rescore-after`, `--rescore`); skipped count reported; tests with mocked fetch and fixture dirs.
 10. **Add `DiscoveryRunExport` schema and `push-run` command.** Acceptance: zod schema v1 in `@modernizer/schema`; `pnpm push-run <dir>` builds it from a run's CSVs and POSTs to a configured URL with the token; `--dry-run` writes `leads.json`.
+10a. **Capture contact email during inspection.** Acceptance: inspection records the first business email from `mailto:` links, visible text on the homepage, or one linked contact page; `DiscoveryRunExport` carries `email` per lead; tests with fixture pages cover a `mailto:` link, a plain-text address and none. Not yet in the-modernizer's PRD.
+10b. **Push screenshot, logo and hero per lead.** Acceptance: inspection keeps the homepage screenshot and extracts the logo and preferred hero (rules under "How each site is scored"), records `hasLogo` in the export, and `push-run` uploads the files to `/api/discovery/runs/:id/assets`; tests with fixture pages cover a header logo, an `og:image` fallback and no logo. Not yet in the-modernizer's PRD.
 11. **Verify current Places API (New) pricing and update `docs/market-discovery.md`.** Acceptance: doc states the current Enterprise-tier Text Search price and free cap with a source link, and an estimated cost for a ZIP-split Virginia Beach run.
 
 ## Open questions
 
-1. Does the business owner get a c0d3ster account at conversion, or does the request stay under the admin until they sign up?
-2. Store screenshots in R2, or link to local files only?
+1. ~~Does the business owner get a c0d3ster account at conversion?~~ Decided 2026-12-01: convert only after talking to the business; the request is pre-filled from the lead and stays under the admin until the owner claims it from the project request email.
+2. ~~Store screenshots in R2, or link to local files only?~~ Decided 2026-12-01: R2, on the lead, uploaded by the-modernizer along with the logo and hero.
 3. Is the visual "why this looks dated" note shown to the business in a pitch, or kept internal?
 4. Who else gets access: only you, or developers doing outreach?
 5. Re-scan cadence: on demand per city, or periodic?
 6. Which Virginia markets after Virginia Beach, and in what order?
 7. Legal check on calling and texting rules before any phone campaign.
-8. Close C0D-8 as answered by this PRD, or narrow it to compliance?
+8. ~~Close C0D-8 as answered by this PRD, or narrow it to compliance?~~ Closed 2026-12-01; compliance stays here as question 7.
+9. Where does the claim link land for an owner who already has a c0d3ster account under a different email?
