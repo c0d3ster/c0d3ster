@@ -20,7 +20,7 @@ const PROJECT_TYPE_FEATURES: Record<ProjectType, ProjectFeature[]> = {
     ProjectFeature.Database,
     ProjectFeature.Auth,
     ProjectFeature.Email,
-    ProjectFeature.CustomDesign,
+    ProjectFeature.SiteDesign,
   ],
   [ProjectType.Api]: [ProjectFeature.Database, ProjectFeature.CustomApi],
   [ProjectType.Maintenance]: [ProjectFeature.MaintenanceRetainer],

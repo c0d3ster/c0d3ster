@@ -32,9 +32,17 @@ export const featurePricing: Record<ProjectFeature, FeaturePricing> = {
     ...getFeatureLabel(ProjectFeature.ResponsiveDesign),
     defaultPrice: 350,
   },
-  [ProjectFeature.CustomDesign]: {
-    ...getFeatureLabel(ProjectFeature.CustomDesign),
-    defaultPrice: 1900,
+  [ProjectFeature.SiteDesign]: {
+    ...getFeatureLabel(ProjectFeature.SiteDesign),
+    defaultPrice: 600,
+  },
+  [ProjectFeature.BrandIdentity]: {
+    ...getFeatureLabel(ProjectFeature.BrandIdentity),
+    defaultPrice: 1000,
+  },
+  [ProjectFeature.CustomUi]: {
+    ...getFeatureLabel(ProjectFeature.CustomUi),
+    defaultPrice: 650,
   },
   [ProjectFeature.PaymentProcessing]: {
     ...getFeatureLabel(ProjectFeature.PaymentProcessing),

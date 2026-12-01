@@ -26,5 +26,8 @@ describe('featurePricing', () => {
     expect(featurePricing[ProjectFeature.Database].defaultPrice).toBe(550)
     expect(featurePricing[ProjectFeature.Auth].defaultPrice).toBe(350)
     expect(featurePricing[ProjectFeature.Email].defaultPrice).toBe(225)
+    expect(featurePricing[ProjectFeature.SiteDesign].defaultPrice).toBe(600)
+    expect(featurePricing[ProjectFeature.BrandIdentity].defaultPrice).toBe(1000)
+    expect(featurePricing[ProjectFeature.CustomUi].defaultPrice).toBe(650)
   })
 })

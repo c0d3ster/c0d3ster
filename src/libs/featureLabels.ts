@@ -27,10 +27,20 @@ const featureLabels: Record<string, FeatureLabel> = {
     label: 'Mobile-Responsive Design',
     description: 'Layouts optimized for mobile and tablet devices',
   },
-  custom_design: {
-    label: 'Custom UI/UX Design & Branding',
+  site_design: {
+    label: 'Design: Site',
     description:
-      'Custom visual design and brand identity for clients without existing design assets',
+      "Page or screen layouts, typography, and color system built from the client's existing logo and brand colors",
+  },
+  brand_identity: {
+    label: 'Design: Brand Identity',
+    description:
+      'Logo, color palette, and typography selection for clients without existing brand assets',
+  },
+  custom_ui: {
+    label: 'Design: Custom UI & Motion',
+    description:
+      'Bespoke components, illustrations, and animations beyond standard layouts',
   },
   payment_processing: {
     label: 'Payment Processing',

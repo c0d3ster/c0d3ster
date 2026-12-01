@@ -61,7 +61,9 @@ Rows below `Analytics setup` were added/revised after the taxonomy refinement th
 | CMS integration | $300–$800 |
 | Mobile-responsive design | $200–$500 |
 | Analytics setup | $150–$300 |
-| Custom UI/UX design & branding | $800–$3,000 |
+| Design: site (layouts, type, color from existing brand) | $400–$800 |
+| Design: brand identity (logo, palette, type for clients with no brand) | $500–$1,500 |
+| Design: custom UI & motion (bespoke components, illustration, animation) | $300–$1,000 |
 | E-commerce platform integration | $800–$3,000 |
 | Content writing & population | $400–$1,500 |
 | QA & launch testing (manual/cross-browser/UAT only) | $250–$600 |
@@ -70,6 +72,8 @@ Rows below `Analytics setup` were added/revised after the taxonomy refinement th
 | Online booking (third-party scheduler setup and embed) | $250–$750 |
 | Live chat (widget install, hours, auto-replies, routing) | $125–$375 |
 | Reviews & testimonials (widget or Google Places section) | $200–$500 |
+
+The three `Design:` rows replace the original single "Custom UI/UX design & branding" row ($800–$3,000), whose midpoint overquoted rebuilds for clients that already have a brand. A rebuild uses site design only; a full brand-new build stacks all three. Existing `custom_design` values were migrated to `site_design` (migration `0025`).
 
 The last three rows were added for the Modernizer's lead pitches. Public pricing data for these jobs is thin (mostly vendor pages, e.g. a Square Appointments embed quoted at $200 and a Vagaro widget install at $250), so each range is an hours estimate at the blended rate: booking 2–6 hrs, live chat 1–3 hrs, reviews 1.5–4 hrs. Revisit once real invoices exist.
 
