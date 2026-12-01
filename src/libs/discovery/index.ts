@@ -6,3 +6,8 @@ export type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
 } from './discoveryRunExport'
+export {
+  KNOWN_LEADS_MAX_PLACE_IDS,
+  knownLeadsRequestSchema,
+} from './knownLeads'
+export type { KnownLeadsRequest } from './knownLeads'
