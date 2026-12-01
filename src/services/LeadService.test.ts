@@ -1,0 +1,279 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type {
+  DiscoveryRunExport,
+  DiscoveryRunExportLead,
+} from '@/libs/discovery'
+
+import { LeadKind, LeadStatus, ProjectFeature } from '@/graphql/schema'
+import { db } from '@/libs/DB'
+import { schemas } from '@/models'
+
+import { LeadService } from './LeadService'
+
+type Row = Record<string, unknown>
+
+// Columns a re-scan must never write
+const PROTECTED_COLUMNS = [
+  'status',
+  'screenshotFileId',
+  'logoFileId',
+  'heroFileId',
+  'projectRequestId',
+]
+
+const lead = (
+  placeId: string,
+  overrides: Partial<DiscoveryRunExportLead> = {}
+): DiscoveryRunExportLead => ({
+  placeId,
+  name: `Lead ${placeId}`,
+  kind: LeadKind.Scored,
+  vertical: 'plumber',
+  phone: '(757) 555-0101',
+  address: '1 Good St, Virginia Beach, VA',
+  latitude: 36.85,
+  longitude: -75.98,
+  url: `https://${placeId}.example.com`,
+  reviewCount: 42,
+  rating: 4.6,
+  score: 48.5,
+  pitch: true,
+  signals: {
+    visual: 40,
+    staticV2: 60,
+    code: null,
+    seo: 80,
+    accessibility: 70,
+    bestPractices: 90,
+    performance: 35,
+  },
+  notes: '',
+  platform: ['WordPress'],
+  detectedFeatures: [
+    { feature: ProjectFeature.Reviews, label: 'Reviews', detail: 'Elfsight' },
+    { feature: ProjectFeature.Reviews, label: 'Reviews', detail: 'Google' },
+  ],
+  screenshotUrl: null,
+  ...overrides,
+})
+
+const runExport = (
+  runId: string,
+  leads: DiscoveryRunExportLead[]
+): DiscoveryRunExport => ({
+  version: 1,
+  runId,
+  city: 'Virginia Beach',
+  state: 'VA',
+  area: { kind: 'city', city: 'Virginia Beach', state: 'VA' },
+  ranAt: '2026-11-21T14:00:00.000Z',
+  pitchThreshold: 81,
+  coverage: {
+    foundCount: 120,
+    dedupedCount: 100,
+    filteredCount: 20,
+    skippedKnownCount: 0,
+    scoredCount: 70,
+    unreachableCount: 5,
+    pitchCount: 30,
+    truncatedQueries: [],
+    failedQueries: [],
+  },
+  leads,
+})
+
+// In-memory stand-in for the transaction. It applies the upsert the way Postgres runs
+// LEAD_CONFLICT_SET: only the columns in `set` change, every expression sees the old row.
+const createFakeDb = () => {
+  const runs = new Map<string, Row>()
+  const leadRows = new Map<string, Row>()
+  const leadInserts: Row[][] = []
+  const conflictSets: Row[] = []
+  const state = { conflictedRunId: '' }
+
+  const insertRun = (values: Row) => ({
+    onConflictDoNothing: () => ({
+      returning: async () => {
+        const externalRunId = String(values.externalRunId)
+        if (runs.has(externalRunId)) {
+          state.conflictedRunId = externalRunId
+          return []
+        }
+        const id = `run-${runs.size + 1}`
+        runs.set(externalRunId, { ...values, id })
+        return [{ id }]
+      },
+    }),
+  })
+
+  const upsertLeads = (values: Row[]) => ({
+    onConflictDoUpdate: ({ set }: { set: Row }) => ({
+      returning: async () => {
+        leadInserts.push(values)
+        conflictSets.push(set)
+        return values.map((value) => {
+          const placeId = String(value.placeId)
+          const existing = leadRows.get(placeId)
+          if (!existing) {
+            leadRows.set(placeId, {
+              status: LeadStatus.New,
+              previousScore: null,
+              ...value,
+            })
+            return { inserted: true }
+          }
+          const next: Row = { ...existing }
+          for (const key of Object.keys(set)) {
+            if (key in value) next[key] = value[key]
+          }
+          next.city = value.city ?? existing.city
+          next.state = value.state ?? existing.state
+          next.previousScore =
+            existing.lastSeenRunId === value.lastSeenRunId
+              ? existing.previousScore
+              : existing.score
+          leadRows.set(placeId, next)
+          return { inserted: false }
+        })
+      },
+    }),
+  })
+
+  const tx = {
+    insert: (table: unknown) => ({
+      values: (values: Row | Row[]) =>
+        table === schemas.discoveryRuns && !Array.isArray(values)
+          ? insertRun(values)
+          : upsertLeads(Array.isArray(values) ? values : [values]),
+    }),
+    select: () => ({
+      from: () => ({
+        where: async () => {
+          const run = runs.get(state.conflictedRunId)
+          return run ? [{ id: run.id }] : []
+        },
+      }),
+    }),
+  }
+
+  return { tx, runs, leadRows, leadInserts, conflictSets }
+}
+
+describe('LeadService.ingestRun', () => {
+  const service = new LeadService()
+  let fake: ReturnType<typeof createFakeDb>
+
+  beforeEach(() => {
+    fake = createFakeDb()
+    vi.mocked(db.transaction).mockImplementation(async (cb) =>
+      cb(fake.tx as never)
+    )
+  })
+
+  it('creates the run and its leads', async () => {
+    const result = await service.ingestRun(
+      runExport('vb-1', [lead('A'), lead('B', { kind: LeadKind.Greenfield })]),
+      'user-1'
+    )
+
+    expect(result).toEqual({ runId: 'run-1', created: 2, updated: 0, skipped: 0 })
+    expect(fake.runs.get('vb-1')).toMatchObject({
+      pushedBy: 'user-1',
+      leadCount: 2,
+      greenfieldCount: 1,
+      pitchThreshold: 81,
+      schemaVersion: 1,
+    })
+    expect(fake.leadRows.get('A')).toMatchObject({
+      firstSeenRunId: 'run-1',
+      lastSeenRunId: 'run-1',
+      city: 'Virginia Beach',
+      notes: null,
+      detectedFeatures: [ProjectFeature.Reviews],
+    })
+  })
+
+  it('treats the same payload pushed twice as a no-op', async () => {
+    const payload = runExport('vb-1', [lead('A'), lead('B')])
+    await service.ingestRun(payload, null)
+    const leadsAfterFirst = structuredClone([...fake.leadRows.entries()])
+
+    const result = await service.ingestRun(payload, null)
+
+    expect(result).toEqual({ runId: 'run-1', created: 0, updated: 0, skipped: 2 })
+    expect(fake.runs.size).toBe(1)
+    expect([...fake.leadRows.entries()]).toEqual(leadsAfterFirst)
+    expect(fake.leadInserts).toHaveLength(1)
+  })
+
+  it('moves the old score to previous_score on a later run', async () => {
+    await service.ingestRun(runExport('vb-1', [lead('A', { score: 48.5 })]), null)
+
+    const result = await service.ingestRun(
+      runExport('vb-2', [lead('A', { score: 62 }), lead('C')]),
+      null
+    )
+
+    expect(result).toEqual({ runId: 'run-2', created: 1, updated: 1, skipped: 0 })
+    expect(fake.leadRows.get('A')).toMatchObject({
+      score: 62,
+      previousScore: 48.5,
+      firstSeenRunId: 'run-1',
+      lastSeenRunId: 'run-2',
+    })
+    expect(fake.leadRows.get('C')).toMatchObject({ previousScore: null })
+  })
+
+  it('keeps status, file columns and the project request across runs', async () => {
+    await service.ingestRun(runExport('vb-1', [lead('A')]), null)
+    const visited = {
+      status: LeadStatus.Visited,
+      screenshotFileId: 'file-1',
+      logoFileId: 'file-2',
+      heroFileId: 'file-3',
+      projectRequestId: 'request-1',
+    }
+    fake.leadRows.set('A', { ...fake.leadRows.get('A'), ...visited })
+
+    await service.ingestRun(runExport('vb-2', [lead('A', { score: 70 })]), null)
+
+    expect(fake.leadRows.get('A')).toMatchObject({ ...visited, score: 70 })
+
+    const written = [
+      ...fake.leadInserts.flat().flatMap(Object.keys),
+      ...fake.conflictSets.flatMap(Object.keys),
+    ]
+
+    expect(written.filter((key) => PROTECTED_COLUMNS.includes(key))).toEqual([])
+  })
+
+  it('leaves a lead missing from a later run alone', async () => {
+    await service.ingestRun(runExport('vb-1', [lead('A'), lead('B')]), null)
+    const leadB = structuredClone(fake.leadRows.get('B'))
+
+    await service.ingestRun(runExport('vb-2', [lead('A', { score: 10 })]), null)
+
+    expect(fake.leadRows.get('B')).toEqual(leadB)
+    expect(fake.leadRows.size).toBe(2)
+  })
+
+  it('skips repeated place ids within one run, keeping the last', async () => {
+    const result = await service.ingestRun(
+      runExport('vb-1', [lead('A', { name: 'First' }), lead('A', { name: 'Last' })]),
+      null
+    )
+
+    expect(result).toEqual({ runId: 'run-1', created: 1, updated: 0, skipped: 1 })
+    expect(fake.leadRows.get('A')).toMatchObject({ name: 'Last' })
+  })
+
+  it('upserts large runs in chunks', async () => {
+    const leads = Array.from({ length: 1200 }, (_, index) => lead(`P${index}`))
+
+    const result = await service.ingestRun(runExport('vb-1', leads), null)
+
+    expect(fake.leadInserts.map((batch) => batch.length)).toEqual([500, 500, 200])
+    expect(result.created).toBe(1200)
+  })
+})

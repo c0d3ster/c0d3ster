@@ -2,6 +2,7 @@
 import { ContactService } from './ContactService'
 import { FileService } from './FileService'
 import { InvoiceService } from './InvoiceService'
+import { LeadService } from './LeadService'
 import { ProjectInferenceService } from './ProjectInferenceService'
 import { ProjectRequestService } from './ProjectRequestService'
 import { ProjectService } from './ProjectService'
@@ -18,12 +19,14 @@ export const projectRequestService = new ProjectRequestService()
 export const contactService = new ContactService()
 export const projectInferenceService = new ProjectInferenceService()
 export const invoiceService = new InvoiceService()
+export const leadService = new LeadService()
 
 // Export types for dependency injection
 export type {
   ContactService,
   FileService,
   InvoiceService,
+  LeadService,
   ProjectInferenceService,
   ProjectRequestService,
   ProjectService,
