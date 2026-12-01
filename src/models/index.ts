@@ -1,7 +1,8 @@
 // Re-export for convenience
 import { domains } from './domains'
-import { projectFiles } from './files'
+import { files } from './files'
 import { invoiceLineItems, invoices } from './invoices'
+import { discoveryRuns, leadActivity, leads } from './leads'
 import {
   projectCollaborators,
   projectRequests,
@@ -16,6 +17,7 @@ export * from './domains'
 export * from './enums'
 export * from './files'
 export * from './invoices'
+export * from './leads'
 export * from './projects'
 // Export all tables
 export * from './users'
@@ -25,9 +27,12 @@ export const schemas = {
   projectRequests,
   projects,
   statusUpdates,
-  projectFiles,
+  files,
   domains,
   projectCollaborators,
   invoices,
   invoiceLineItems,
+  discoveryRuns,
+  leads,
+  leadActivity,
 }
