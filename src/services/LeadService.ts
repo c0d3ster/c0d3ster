@@ -22,7 +22,7 @@ export type KnownLead = {
   status: LeadStatus
 }
 
-export type IngestRunResult = {
+type IngestRunResult = {
   runId: string
   created: number
   updated: number

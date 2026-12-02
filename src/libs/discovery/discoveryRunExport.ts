@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { LeadKind, ProjectFeature } from '@/graphql/schema'
 
-export const DISCOVERY_RUN_EXPORT_VERSION = 1
+const DISCOVERY_RUN_EXPORT_VERSION = 1
 
 const latitudeSchema = z.number().min(-90).max(90)
 const longitudeSchema = z.number().min(-180).max(180)
