@@ -26,7 +26,6 @@ export type {
   ContactService,
   FileService,
   InvoiceService,
-  LeadService,
   ProjectInferenceService,
   ProjectRequestService,
   ProjectService,
