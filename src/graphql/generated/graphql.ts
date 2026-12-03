@@ -79,6 +79,27 @@ export enum DiscountType {
   Percentage = 'Percentage'
 }
 
+export type DiscoveryRun = {
+  readonly __typename?: 'DiscoveryRun';
+  readonly city?: Maybe<Scalars['String']['output']>;
+  readonly costUsd?: Maybe<Scalars['Float']['output']>;
+  readonly createdAt: Scalars['String']['output'];
+  readonly externalRunId: Scalars['String']['output'];
+  readonly filteredCount: Scalars['Int']['output'];
+  readonly foundCount: Scalars['Int']['output'];
+  readonly greenfieldCount: Scalars['Int']['output'];
+  readonly id: Scalars['ID']['output'];
+  readonly leadCount: Scalars['Int']['output'];
+  readonly pitchCount: Scalars['Int']['output'];
+  readonly pitchThreshold: Scalars['Int']['output'];
+  readonly ranAt: Scalars['String']['output'];
+  readonly schemaVersion: Scalars['Int']['output'];
+  readonly skippedKnownCount: Scalars['Int']['output'];
+  readonly state?: Maybe<Scalars['String']['output']>;
+  readonly truncatedQueries: ReadonlyArray<Scalars['String']['output']>;
+  readonly unreachableCount: Scalars['Int']['output'];
+};
+
 /** Environment for file storage */
 export enum Environment {
   Dev = 'DEV',
@@ -200,6 +221,78 @@ export enum InvoiceStatus {
   Viewed = 'Viewed'
 }
 
+export type Lead = {
+  readonly __typename?: 'Lead';
+  readonly address?: Maybe<Scalars['String']['output']>;
+  readonly city?: Maybe<Scalars['String']['output']>;
+  readonly createdAt: Scalars['String']['output'];
+  readonly detectedFeatures?: Maybe<ReadonlyArray<ProjectFeature>>;
+  readonly email?: Maybe<Scalars['String']['output']>;
+  readonly firstSeenRunId: Scalars['ID']['output'];
+  readonly hasLogo?: Maybe<Scalars['Boolean']['output']>;
+  readonly id: Scalars['ID']['output'];
+  readonly kind: LeadKind;
+  readonly lastSeenRunId: Scalars['ID']['output'];
+  readonly latitude?: Maybe<Scalars['Float']['output']>;
+  readonly longitude?: Maybe<Scalars['Float']['output']>;
+  readonly name: Scalars['String']['output'];
+  readonly notes?: Maybe<Scalars['String']['output']>;
+  readonly phone?: Maybe<Scalars['String']['output']>;
+  readonly pitch?: Maybe<Scalars['Boolean']['output']>;
+  readonly placeId: Scalars['String']['output'];
+  readonly previousScore?: Maybe<Scalars['Float']['output']>;
+  readonly projectRequestId?: Maybe<Scalars['ID']['output']>;
+  readonly rating?: Maybe<Scalars['Float']['output']>;
+  readonly reviewCount: Scalars['Int']['output'];
+  readonly score?: Maybe<Scalars['Float']['output']>;
+  readonly signals?: Maybe<LeadSignals>;
+  readonly state?: Maybe<Scalars['String']['output']>;
+  readonly status: LeadStatus;
+  readonly updatedAt: Scalars['String']['output'];
+  readonly url?: Maybe<Scalars['String']['output']>;
+  readonly vertical?: Maybe<Scalars['String']['output']>;
+};
+
+export type LeadFilter = {
+  readonly kind?: InputMaybe<LeadKind>;
+  readonly notVisited?: InputMaybe<Scalars['Boolean']['input']>;
+  readonly runId?: InputMaybe<Scalars['ID']['input']>;
+  readonly scoreMax?: InputMaybe<Scalars['Float']['input']>;
+  readonly scoreMin?: InputMaybe<Scalars['Float']['input']>;
+  readonly status?: InputMaybe<ReadonlyArray<LeadStatus>>;
+  readonly vertical?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** How a discovered lead was classified by its latest run */
+export enum LeadKind {
+  Greenfield = 'Greenfield',
+  Scored = 'Scored',
+  Unreachable = 'Unreachable'
+}
+
+export type LeadSignals = {
+  readonly __typename?: 'LeadSignals';
+  readonly accessibility?: Maybe<Scalars['Float']['output']>;
+  readonly bestPractices?: Maybe<Scalars['Float']['output']>;
+  readonly code?: Maybe<Scalars['Float']['output']>;
+  readonly performance?: Maybe<Scalars['Float']['output']>;
+  readonly seo?: Maybe<Scalars['Float']['output']>;
+  readonly staticV2?: Maybe<Scalars['Float']['output']>;
+  readonly visual?: Maybe<Scalars['Float']['output']>;
+};
+
+/** Outreach status of a lead */
+export enum LeadStatus {
+  DoNotContact = 'DoNotContact',
+  FollowUp = 'FollowUp',
+  New = 'New',
+  NotInterested = 'NotInterested',
+  Pitched = 'Pitched',
+  RequestSent = 'RequestSent',
+  Visited = 'Visited',
+  Won = 'Won'
+}
+
 export type Mutation = {
   readonly __typename?: 'Mutation';
   readonly approveProjectRequest: Scalars['String']['output'];
@@ -217,6 +310,7 @@ export type Mutation = {
   readonly requestProjectFileUpload: ProjectFileUploadResult;
   readonly requestProjectLogoUpload: ProjectLogoUploadResult;
   readonly sendInvoice: Invoice;
+  readonly setLeadStatus: Lead;
   readonly submitContactForm: ContactFormSubmission;
   readonly updateInvoice: Invoice;
   readonly updateProject: Project;
@@ -311,6 +405,13 @@ export type MutationRequestProjectLogoUploadArgs = {
 
 export type MutationSendInvoiceArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationSetLeadStatusArgs = {
+  leadId: Scalars['ID']['input'];
+  note?: InputMaybe<Scalars['String']['input']>;
+  status: LeadStatus;
 };
 
 
@@ -542,6 +643,7 @@ export enum ProjectType {
 
 export type Query = {
   readonly __typename?: 'Query';
+  readonly discoveryRuns: ReadonlyArray<DiscoveryRun>;
   readonly featuredProjects: ReadonlyArray<Project>;
   readonly file?: Maybe<File>;
   readonly files: ReadonlyArray<File>;
@@ -550,6 +652,7 @@ export type Query = {
   readonly getMyInvoices: ReadonlyArray<Invoice>;
   readonly getProjectInvoices: ReadonlyArray<Invoice>;
   readonly invoiceDashboardSummary: InvoiceDashboardSummary;
+  readonly leads: ReadonlyArray<Lead>;
   readonly me?: Maybe<User>;
   readonly myDashboard: UserDashboard;
   readonly project?: Maybe<Project>;
@@ -593,6 +696,11 @@ export type QueryGetInvoiceArgs = {
 
 export type QueryGetProjectInvoicesArgs = {
   projectId: Scalars['ID']['input'];
+};
+
+
+export type QueryLeadsArgs = {
+  filter?: InputMaybe<LeadFilter>;
 };
 
 
@@ -914,6 +1022,27 @@ export type CancelInvoiceMutationVariables = Exact<{
 
 
 export type CancelInvoiceMutation = { readonly __typename?: 'Mutation', readonly cancelInvoice: { readonly __typename?: 'Invoice', readonly id: string, readonly status: InvoiceStatus } };
+
+export type GetLeadsQueryVariables = Exact<{
+  filter?: InputMaybe<LeadFilter>;
+}>;
+
+
+export type GetLeadsQuery = { readonly __typename?: 'Query', readonly leads: ReadonlyArray<{ readonly __typename?: 'Lead', readonly id: string, readonly placeId: string, readonly name: string, readonly vertical?: string | null, readonly phone?: string | null, readonly address?: string | null, readonly city?: string | null, readonly state?: string | null, readonly email?: string | null, readonly url?: string | null, readonly latitude?: number | null, readonly longitude?: number | null, readonly kind: LeadKind, readonly reviewCount: number, readonly rating?: number | null, readonly score?: number | null, readonly previousScore?: number | null, readonly pitch?: boolean | null, readonly detectedFeatures?: ReadonlyArray<ProjectFeature> | null, readonly notes?: string | null, readonly hasLogo?: boolean | null, readonly status: LeadStatus, readonly lastSeenRunId: string, readonly projectRequestId?: string | null, readonly updatedAt: string, readonly signals?: { readonly __typename?: 'LeadSignals', readonly visual?: number | null, readonly staticV2?: number | null, readonly code?: number | null, readonly seo?: number | null, readonly accessibility?: number | null, readonly bestPractices?: number | null, readonly performance?: number | null } | null }> };
+
+export type GetDiscoveryRunsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type GetDiscoveryRunsQuery = { readonly __typename?: 'Query', readonly discoveryRuns: ReadonlyArray<{ readonly __typename?: 'DiscoveryRun', readonly id: string, readonly externalRunId: string, readonly city?: string | null, readonly state?: string | null, readonly ranAt: string, readonly pitchThreshold: number, readonly leadCount: number, readonly pitchCount: number, readonly greenfieldCount: number, readonly unreachableCount: number, readonly foundCount: number, readonly truncatedQueries: ReadonlyArray<string>, readonly costUsd?: number | null }> };
+
+export type SetLeadStatusMutationVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+  status: LeadStatus;
+  note?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type SetLeadStatusMutation = { readonly __typename?: 'Mutation', readonly setLeadStatus: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly updatedAt: string } };
 
 export type GetProjectsQueryVariables = Exact<{
   filter?: InputMaybe<ProjectFilter>;
@@ -1957,6 +2086,152 @@ export function useCancelInvoiceMutation(baseOptions?: ApolloReactHooks.Mutation
         return ApolloReactHooks.useMutation<CancelInvoiceMutation, CancelInvoiceMutationVariables>(CancelInvoiceDocument, options);
       }
 export type CancelInvoiceMutationHookResult = ReturnType<typeof useCancelInvoiceMutation>;
+export const GetLeadsDocument = gql`
+    query GetLeads($filter: LeadFilter) {
+  leads(filter: $filter) {
+    id
+    placeId
+    name
+    vertical
+    phone
+    address
+    city
+    state
+    email
+    url
+    latitude
+    longitude
+    kind
+    reviewCount
+    rating
+    score
+    previousScore
+    pitch
+    signals {
+      visual
+      staticV2
+      code
+      seo
+      accessibility
+      bestPractices
+      performance
+    }
+    detectedFeatures
+    notes
+    hasLogo
+    status
+    lastSeenRunId
+    projectRequestId
+    updatedAt
+  }
+}
+    `;
+
+/**
+ * __useGetLeadsQuery__
+ *
+ * To run a query within a React component, call `useGetLeadsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetLeadsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetLeadsQuery({
+ *   variables: {
+ *      filter: // value for 'filter'
+ *   },
+ * });
+ */
+export function useGetLeadsQuery(baseOptions?: ApolloReactHooks.QueryHookOptions<GetLeadsQuery, GetLeadsQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetLeadsQuery, GetLeadsQueryVariables>(GetLeadsDocument, options);
+      }
+export function useGetLeadsLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetLeadsQuery, GetLeadsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetLeadsQuery, GetLeadsQueryVariables>(GetLeadsDocument, options);
+        }
+export type GetLeadsQueryHookResult = ReturnType<typeof useGetLeadsQuery>;
+export type GetLeadsLazyQueryHookResult = ReturnType<typeof useGetLeadsLazyQuery>;
+export const GetDiscoveryRunsDocument = gql`
+    query GetDiscoveryRuns {
+  discoveryRuns {
+    id
+    externalRunId
+    city
+    state
+    ranAt
+    pitchThreshold
+    leadCount
+    pitchCount
+    greenfieldCount
+    unreachableCount
+    foundCount
+    truncatedQueries
+    costUsd
+  }
+}
+    `;
+
+/**
+ * __useGetDiscoveryRunsQuery__
+ *
+ * To run a query within a React component, call `useGetDiscoveryRunsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetDiscoveryRunsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetDiscoveryRunsQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useGetDiscoveryRunsQuery(baseOptions?: ApolloReactHooks.QueryHookOptions<GetDiscoveryRunsQuery, GetDiscoveryRunsQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetDiscoveryRunsQuery, GetDiscoveryRunsQueryVariables>(GetDiscoveryRunsDocument, options);
+      }
+export function useGetDiscoveryRunsLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetDiscoveryRunsQuery, GetDiscoveryRunsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetDiscoveryRunsQuery, GetDiscoveryRunsQueryVariables>(GetDiscoveryRunsDocument, options);
+        }
+export type GetDiscoveryRunsQueryHookResult = ReturnType<typeof useGetDiscoveryRunsQuery>;
+export type GetDiscoveryRunsLazyQueryHookResult = ReturnType<typeof useGetDiscoveryRunsLazyQuery>;
+export const SetLeadStatusDocument = gql`
+    mutation SetLeadStatus($leadId: ID!, $status: LeadStatus!, $note: String) {
+  setLeadStatus(leadId: $leadId, status: $status, note: $note) {
+    id
+    status
+    updatedAt
+  }
+}
+    `;
+
+/**
+ * __useSetLeadStatusMutation__
+ *
+ * To run a mutation, you first call `useSetLeadStatusMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSetLeadStatusMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [setLeadStatusMutation, { data, loading, error }] = useSetLeadStatusMutation({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *      status: // value for 'status'
+ *      note: // value for 'note'
+ *   },
+ * });
+ */
+export function useSetLeadStatusMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<SetLeadStatusMutation, SetLeadStatusMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<SetLeadStatusMutation, SetLeadStatusMutationVariables>(SetLeadStatusDocument, options);
+      }
+export type SetLeadStatusMutationHookResult = ReturnType<typeof useSetLeadStatusMutation>;
 export const GetProjectsDocument = gql`
     query GetProjects($filter: ProjectFilter, $userEmail: String) {
   projects(filter: $filter, userEmail: $userEmail) {
