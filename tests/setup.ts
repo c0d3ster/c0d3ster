@@ -122,6 +122,8 @@ vi.mock('drizzle-orm', () => ({
   asc: vi.fn(),
   isNull: vi.fn(),
   ne: vi.fn(),
+  gte: vi.fn(),
+  lte: vi.fn(),
   exists: vi.fn(),
   inArray: vi.fn(),
   like: vi.fn(),

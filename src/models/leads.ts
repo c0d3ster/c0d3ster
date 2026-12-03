@@ -172,3 +172,6 @@ export const leadActivity = pgTable(
     leadIdIdx: index('idx_lead_activity_lead_id').on(table.leadId),
   })
 )
+
+export type DiscoveryRunRecord = typeof discoveryRuns.$inferSelect
+export type LeadRecord = typeof leads.$inferSelect
