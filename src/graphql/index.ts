@@ -7,6 +7,7 @@ import {
   contactService,
   fileService,
   invoiceService,
+  leadService,
   projectInferenceService,
   projectRequestService,
   projectService,
@@ -19,6 +20,7 @@ import {
   DashboardResolver,
   FileResolver,
   InvoiceResolver,
+  LeadResolver,
   ProjectRequestResolver,
   ProjectResolver,
   UserResolver,
@@ -61,6 +63,7 @@ async function createSchema(): Promise<GraphQLSchema> {
         ContactResolver,
         FileResolver,
         InvoiceResolver,
+        LeadResolver,
       ],
       validate: false,
       // scalarsMap: [{ type: JSONType, scalar: JSONScalar }],
@@ -79,6 +82,8 @@ async function createSchema(): Promise<GraphQLSchema> {
             return new FileResolver(fileService, projectService, userService)
           if (someClass === InvoiceResolver)
             return new InvoiceResolver(invoiceService, userService)
+          if (someClass === LeadResolver)
+            return new LeadResolver(leadService, userService)
           if (someClass === ContactResolver)
             return new ContactResolver(contactService)
           if (someClass === DashboardResolver)

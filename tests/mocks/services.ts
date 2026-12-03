@@ -61,6 +61,13 @@ export const createMockInvoiceService = () => ({
   getSuggestedLineItems: vi.fn(),
 })
 
+// Mock LeadService
+export const createMockLeadService = () => ({
+  getLeads: vi.fn(),
+  getDiscoveryRuns: vi.fn(),
+  setLeadStatus: vi.fn(),
+})
+
 // Mock ProjectInferenceService
 export const createMockProjectInferenceService = () => ({
   inferProjectDetails: vi.fn(),
