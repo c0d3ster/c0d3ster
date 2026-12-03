@@ -149,6 +149,24 @@ describe('LeadsView', () => {
     expect(mockUseGetLeads).toHaveBeenLastCalledWith({ runId: 'run-old' })
   })
 
+  it('resets filters when the run changes', () => {
+    mockUseGetLeads.mockImplementation(({ runId }: { runId: string }) => ({
+      data: {
+        leads:
+          runId === 'run-old'
+            ? [makeLead({ id: 'n', name: 'Norfolk Roofing', vertical: 'roofer' })]
+            : leads,
+      },
+      dataState: 'complete',
+    }))
+    render(<LeadsView />)
+
+    fireEvent.change(screen.getByLabelText('Vertical'), { target: { value: 'dentist' } })
+    fireEvent.change(screen.getByLabelText('Run'), { target: { value: 'run-old' } })
+
+    expect(listNames()).toEqual(['Norfolk Roofing'])
+  })
+
   it('shows an error when runs fail to load', () => {
     mockUseGetDiscoveryRuns.mockReturnValue({ error: new Error('forbidden'), dataState: 'empty' })
     render(<LeadsView />)
