@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, eq, gte, inArray, lte, or } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -13,6 +13,9 @@ import { schemas } from '@/models'
 import { LeadService } from './LeadService'
 
 type Row = Record<string, unknown>
+
+const RUN_ID = '0b9f0a52-6f3c-4a55-9d0e-2f1f8f6c7a11'
+const LEAD_ID = '5d1c2b1e-8a47-4c1d-b0a5-6e4b9f3a2c10'
 
 // Columns a re-scan must never write
 const PROTECTED_COLUMNS = [
@@ -347,18 +350,41 @@ describe('LeadService.getLeads', () => {
     expect(and).toHaveBeenCalledWith()
   })
 
+  it('treats a null filter as no filter', async () => {
+    await service.getLeads(null)
+
+    expect(and).toHaveBeenCalledWith()
+  })
+
+  it('rejects a malformed run id with BAD_USER_INPUT', async () => {
+    await expect(service.getLeads({ runId: 'run-1' })).rejects.toMatchObject({
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  })
+
+  it('ignores notVisited when status is set', async () => {
+    await service.getLeads({
+      status: [LeadStatus.FollowUp],
+      notVisited: true,
+    })
+
+    expect(eq).not.toHaveBeenCalledWith(leads.status, LeadStatus.New)
+    expect(vi.mocked(and).mock.calls[0]).toHaveLength(1)
+  })
+
   it('turns every filter field into a condition', async () => {
     await service.getLeads({
-      runId: 'run-1',
+      runId: RUN_ID,
       vertical: 'plumber',
       kind: LeadKind.Scored,
       scoreMin: 0,
       scoreMax: 80,
       status: [LeadStatus.New, LeadStatus.FollowUp],
-      notVisited: true,
     })
 
-    expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, 'run-1')
+    expect(eq).toHaveBeenCalledWith(leads.firstSeenRunId, RUN_ID)
+    expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, RUN_ID)
+    expect(or).toHaveBeenCalledTimes(1)
     expect(eq).toHaveBeenCalledWith(leads.vertical, 'plumber')
     expect(eq).toHaveBeenCalledWith(leads.kind, LeadKind.Scored)
     expect(gte).toHaveBeenCalledWith(leads.score, 0)
@@ -367,8 +393,14 @@ describe('LeadService.getLeads', () => {
       LeadStatus.New,
       LeadStatus.FollowUp,
     ])
+    expect(vi.mocked(and).mock.calls[0]).toHaveLength(6)
+  })
+
+  it('turns notVisited into status new when status is unset', async () => {
+    await service.getLeads({ notVisited: true })
+
     expect(eq).toHaveBeenCalledWith(leads.status, LeadStatus.New)
-    expect(vi.mocked(and).mock.calls[0]).toHaveLength(7)
+    expect(vi.mocked(and).mock.calls[0]).toHaveLength(1)
   })
 
   it('ignores an empty status list and a false notVisited', async () => {
@@ -385,12 +417,20 @@ describe('LeadService.setLeadStatus', () => {
   const returning = vi.fn()
   const set = vi.fn()
   const values = vi.fn()
+  const lockRow = vi.fn()
 
   beforeEach(() => {
+    lockRow.mockReset()
+    lockRow.mockResolvedValue([{ id: LEAD_ID }])
     returning.mockReset()
     set.mockReset()
     values.mockReset()
     const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({ for: lockRow }),
+        }),
+      }),
       update: () => ({
         set: (changes: Row) => {
           set(changes)
@@ -406,32 +446,41 @@ describe('LeadService.setLeadStatus', () => {
   })
 
   const input = {
-    leadId: 'lead-1',
+    leadId: LEAD_ID,
     status: LeadStatus.Pitched,
     note: 'Owner wants a quote',
     userId: 'admin-1',
   }
 
   it('updates the status and appends an activity row in one transaction', async () => {
-    returning.mockResolvedValue([{ id: 'lead-1', status: LeadStatus.Pitched }])
+    returning.mockResolvedValue([{ id: LEAD_ID, status: LeadStatus.Pitched }])
 
     const result = await service.setLeadStatus(input)
 
     expect(db.transaction).toHaveBeenCalledTimes(1)
     expect(set).toHaveBeenCalledWith({ status: LeadStatus.Pitched })
+    expect(lockRow).toHaveBeenCalledWith('update')
     expect(values).toHaveBeenCalledWith(schemas.leadActivity, {
-      leadId: 'lead-1',
+      leadId: LEAD_ID,
       status: LeadStatus.Pitched,
       note: 'Owner wants a quote',
       createdBy: 'admin-1',
+      createdAt: expect.any(Date),
     })
-    expect(result).toEqual({ id: 'lead-1', status: LeadStatus.Pitched })
+    expect(result).toEqual({ id: LEAD_ID, status: LeadStatus.Pitched })
   })
 
   it('throws not found and writes no activity for an unknown lead', async () => {
-    returning.mockResolvedValue([])
+    lockRow.mockResolvedValue([])
 
     await expect(service.setLeadStatus(input)).rejects.toThrow('Lead not found')
     expect(values).not.toHaveBeenCalled()
+  })
+
+  it('throws not found for a malformed lead id without a transaction', async () => {
+    await expect(
+      service.setLeadStatus({ ...input, leadId: 'lead-1' })
+    ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } })
+    expect(db.transaction).not.toHaveBeenCalled()
   })
 })

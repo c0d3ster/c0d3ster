@@ -212,7 +212,8 @@ export class DiscoveryRun {
 // Every set field narrows the result; unset fields don't filter
 @InputType('LeadFilter')
 export class LeadFilter {
-  // Leads last seen in this run
+  // Leads first or last seen in this run. Leads seen only in a run between those two aren't
+  // matched: there is no per-run membership table.
   @Field(() => ID, { nullable: true })
   runId?: string
 
@@ -231,7 +232,7 @@ export class LeadFilter {
   @Field(() => [LeadStatus], { nullable: true })
   status?: LeadStatus[]
 
-  // Shorthand for status new
+  // Shorthand for status new; ignored when status is set
   @Field(() => Boolean, { nullable: true })
   notVisited?: boolean
 }

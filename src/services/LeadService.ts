@@ -1,6 +1,6 @@
 import type { SQL } from 'drizzle-orm'
 
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
@@ -110,10 +110,30 @@ const chunk = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, (index + 1) * size))
 
-// One condition per set filter field; an empty status list doesn't filter
-const leadFilterConditions = (filter: LeadFilter): SQL[] => {
-  const conditions: SQL[] = []
-  if (filter.runId) conditions.push(eq(leads.lastSeenRunId, filter.runId))
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Postgres rejects a malformed uuid with a raw 22P02, so check before querying
+const isUuid = (value: string): boolean => UUID_PATTERN.test(value)
+
+// One condition per set filter field; an empty status list doesn't filter.
+// notVisited means status new, so it only applies when status is unset.
+const leadFilterConditions = (filter: LeadFilter): (SQL | undefined)[] => {
+  const conditions: (SQL | undefined)[] = []
+  if (filter.runId) {
+    if (!isUuid(filter.runId)) {
+      throw new GraphQLError('Invalid run id', {
+        extensions: { code: 'BAD_USER_INPUT' },
+      })
+    }
+    // There is no per-run membership table, so a lead seen only in a middle run isn't matched
+    conditions.push(
+      or(
+        eq(leads.firstSeenRunId, filter.runId),
+        eq(leads.lastSeenRunId, filter.runId)
+      )
+    )
+  }
   if (filter.vertical) conditions.push(eq(leads.vertical, filter.vertical))
   if (filter.kind) conditions.push(eq(leads.kind, filter.kind))
   if (filter.scoreMin != null) {
@@ -125,7 +145,9 @@ const leadFilterConditions = (filter: LeadFilter): SQL[] => {
   if (filter.status?.length) {
     conditions.push(inArray(leads.status, filter.status))
   }
-  if (filter.notVisited) conditions.push(eq(leads.status, LeadStatus.New))
+  if (filter.notVisited && !filter.status?.length) {
+    conditions.push(eq(leads.status, LeadStatus.New))
+  }
   return conditions
 }
 
@@ -191,11 +213,11 @@ export class LeadService {
    * Every lead matching the filter, best prospects (lowest score) first. Not paginated: a city
    * is a few hundred leads and the map needs all of them.
    */
-  async getLeads(filter: LeadFilter = {}): Promise<LeadRecord[]> {
+  async getLeads(filter?: LeadFilter | null): Promise<LeadRecord[]> {
     return db
       .select()
       .from(leads)
-      .where(and(...leadFilterConditions(filter)))
+      .where(and(...leadFilterConditions(filter ?? {})))
       .orderBy(sql`${leads.score} asc nulls last`, asc(leads.name))
   }
 
@@ -215,7 +237,23 @@ export class LeadService {
     note,
     userId,
   }: SetLeadStatusInput): Promise<LeadRecord> {
+    if (!isUuid(leadId)) {
+      throw new GraphQLError('Lead not found', {
+        extensions: { code: 'NOT_FOUND' },
+      })
+    }
     return db.transaction(async (tx) => {
+      // Lock the row so overlapping changes apply in order and the newest activity matches status
+      const [locked] = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, leadId))
+        .for('update')
+      if (!locked) {
+        throw new GraphQLError('Lead not found', {
+          extensions: { code: 'NOT_FOUND' },
+        })
+      }
       const [lead] = await tx
         .update(leads)
         .set({ status })
@@ -226,9 +264,14 @@ export class LeadService {
           extensions: { code: 'NOT_FOUND' },
         })
       }
-      await tx
-        .insert(schemas.leadActivity)
-        .values({ leadId, status, note, createdBy: userId })
+      // Taken after the lock, not the transaction's now(), so it orders with the status write
+      await tx.insert(schemas.leadActivity).values({
+        leadId,
+        status,
+        note,
+        createdBy: userId,
+        createdAt: new Date(),
+      })
       return lead
     })
   }
