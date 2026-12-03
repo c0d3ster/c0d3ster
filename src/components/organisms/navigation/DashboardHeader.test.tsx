@@ -43,8 +43,24 @@ describe('DashboardHeader', () => {
 
   afterEach(cleanup)
 
-  it('always shows the invoices tab to admins', () => {
+  it('always shows the invoices and leads tabs to admins', () => {
     setup('Admin', 0)
+    render(<DashboardHeader menuItems={menuItems} />)
+
+    expect(screen.getByRole('navigation').textContent).toBe(
+      'DASHBOARD,INVOICES,LEADS,USER PROFILE'
+    )
+  })
+
+  it('shows the leads tab to super admins', () => {
+    setup('SuperAdmin', 0)
+    render(<DashboardHeader menuItems={menuItems} />)
+
+    expect(screen.getByRole('navigation').textContent).toContain('LEADS')
+  })
+
+  it('shows the invoices tab but not leads to clients who have invoices', () => {
+    setup('Client', 2)
     render(<DashboardHeader menuItems={menuItems} />)
 
     expect(screen.getByRole('navigation').textContent).toBe(
@@ -52,11 +68,11 @@ describe('DashboardHeader', () => {
     )
   })
 
-  it('shows the invoices tab to clients who have invoices', () => {
-    setup('Client', 2)
+  it('hides the leads tab from developers', () => {
+    setup('Developer', 0)
     render(<DashboardHeader menuItems={menuItems} />)
 
-    expect(screen.getByRole('navigation').textContent).toContain('INVOICES')
+    expect(screen.getByRole('navigation').textContent).not.toContain('LEADS')
   })
 
   it('marks the nav pending until the queries resolve', () => {
