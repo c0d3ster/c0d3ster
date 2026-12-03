@@ -1,7 +1,8 @@
-// Vendored from the-modernizer packages/schema/src/discovery-run-export.ts (PR #49),
+// Vendored from the-modernizer packages/schema/src/discovery-run-export.ts (PR #56),
 // DiscoveryRunExport v1. The two repos share no package, so re-sync this copy when the
 // modernizer's schema changes. Only the enums differ: the lead kind and detected feature values
 // match c0d3ster's LeadKind and ProjectFeature, so this copy uses those enums directly.
+// Coverage deadSiteCount, socialPageCount and blockedCount are intentionally not stored; zod strips them.
 import { z } from 'zod'
 
 import { LeadKind, ProjectFeature } from '@/graphql/schema'
@@ -96,20 +97,28 @@ const runCoverageSchema = z.object({
   failedQueries: z.array(z.string()),
 })
 
-export const discoveryRunExportSchema = z.object({
-  version: z.literal(DISCOVERY_RUN_EXPORT_VERSION),
-  // e.g. "virginia-beach-va-2026-11-21-0930"; makes a re-push idempotent
-  runId: z.string().min(1),
-  city: z.string(),
-  state: z.string(),
-  area: searchAreaSchema,
-  ranAt: z.string().datetime(),
-  pitchThreshold: z.number(),
-  // Stored per run like pitchThreshold, so old runs keep their meaning
-  maybeThreshold: z.number(),
-  coverage: runCoverageSchema,
-  leads: z.array(leadSchema),
-})
+export const discoveryRunExportSchema = z
+  .object({
+    version: z.literal(DISCOVERY_RUN_EXPORT_VERSION),
+    // e.g. "virginia-beach-va-2026-11-21-0930"; makes a re-push idempotent
+    runId: z.string().min(1),
+    city: z.string(),
+    state: z.string(),
+    area: searchAreaSchema,
+    ranAt: z.string().datetime(),
+    pitchThreshold: z.number(),
+    // Stored per run like pitchThreshold, so old runs keep their meaning
+    maybeThreshold: z.number(),
+    coverage: runCoverageSchema,
+    leads: z.array(leadSchema),
+  })
+  .refine(
+    ({ maybeThreshold, pitchThreshold }) => maybeThreshold >= pitchThreshold,
+    {
+      message: 'maybeThreshold must be at least pitchThreshold',
+      path: ['maybeThreshold'],
+    }
+  )
 
 export type DiscoveryRunExport = z.infer<typeof discoveryRunExportSchema>
 export type DiscoveryRunExportLead = DiscoveryRunExport['leads'][number]

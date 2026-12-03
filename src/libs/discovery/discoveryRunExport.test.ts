@@ -42,7 +42,11 @@ const payload = {
       notes: '',
       platform: [],
       detectedFeatures: [
-        { feature: 'online_booking', label: 'Online Booking', detail: 'Calendly' },
+        {
+          feature: 'online_booking',
+          label: 'Online Booking',
+          detail: 'Calendly',
+        },
       ],
       screenshotUrl: null,
     },
@@ -60,10 +64,20 @@ describe('discoveryRunExportSchema', () => {
     ).toBe(false)
   })
 
+  it('rejects a maybeThreshold below the pitchThreshold', () => {
+    expect(
+      discoveryRunExportSchema.safeParse({ ...payload, maybeThreshold: 80 })
+        .success
+    ).toBe(false)
+  })
+
   it('rejects a detected feature c0d3ster does not know', () => {
     const [first] = payload.leads
     const leads = [
-      { ...first, detectedFeatures: [{ feature: 'teleport', label: 'X', detail: 'Y' }] },
+      {
+        ...first,
+        detectedFeatures: [{ feature: 'teleport', label: 'X', detail: 'Y' }],
+      },
     ]
 
     expect(
