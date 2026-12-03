@@ -151,6 +151,10 @@ export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
 export const getStatusBadge = (status: LeadStatus): StatusBadge | null =>
   STATUS_BADGES[status] ?? null
 
+export const formatScore = (score: number | null | undefined): string =>
+  // Floored, so a pitch at 80.6 never reads as 81 next to 'pitch under 81'
+  score === null || score === undefined ? '-' : String(Math.floor(score))
+
 const hasCoordinates = (
   lead: Lead
 ): lead is Lead & { latitude: number; longitude: number } =>

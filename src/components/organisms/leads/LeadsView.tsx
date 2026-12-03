@@ -1,12 +1,15 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import { useGetDiscoveryRuns, useGetLeads } from '@/apiClients/leadApiClient'
+import { useGeolocation } from '@/hooks'
 
 import type { DiscoveryRun, LeadFilterState } from './leadMapUtils'
 
+import { LeadDetailSheet } from './LeadDetailSheet'
+import { getLeadDistanceMiles, sortLeadsByDistance } from './leadDetailUtils'
 import { LeadFilters } from './LeadFilters'
 import { LeadList } from './LeadList'
 import {
@@ -30,6 +33,13 @@ const LeadMap = dynamic(
     ),
   }
 )
+
+const LOCATION_MESSAGES = {
+  idle: 'Finding you...',
+  locating: 'Finding you...',
+  denied: 'Location denied. Sorted by priority.',
+  unavailable: 'Location unavailable. Sorted by priority.',
+}
 
 const Message = ({
   children,
@@ -61,17 +71,33 @@ const LeadExplorer = ({
   )
   const [filters, setFilters] = useState<LeadFilterState>(DEFAULT_LEAD_FILTERS)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
+  const [nearMe, setNearMe] = useState(false)
+  const { position, status: locationStatus, locate } = useGeolocation()
 
   const threshold = run?.pitchThreshold ?? DEFAULT_PITCH_THRESHOLD
   const leads = dataState === 'complete' ? data.leads : undefined
   const verticals = useMemo(() => getVerticals(leads ?? []), [leads])
-  const visibleLeads = useMemo(
-    () => sortLeadsByPriority(filterLeads(leads ?? [], filters, threshold)),
-    [leads, filters, threshold]
-  )
+  // A denied or missing location keeps the priority sort
+  const origin = nearMe ? position : null
+  const visibleLeads = useMemo(() => {
+    const byPriority = sortLeadsByPriority(
+      filterLeads(leads ?? [], filters, threshold)
+    )
+    return origin ? sortLeadsByDistance(byPriority, origin) : byPriority
+  }, [leads, filters, threshold, origin])
+  // From the unfiltered list, so the sheet stays open after a status change
+  // filters the lead out
+  const selectedLead = leads?.find(({ id }) => id === selectedLeadId)
+  const closeSheet = useCallback(() => setSelectedLeadId(null), [])
+
+  const toggleNearMe = (): void => {
+    if (!nearMe) locate()
+    setNearMe(!nearMe)
+  }
 
   return (
-    <div className='space-y-4'>
+    // Room below the list so the phone sheet never hides its last rows
+    <div className={`space-y-4 ${selectedLead ? 'pb-[80vh] md:pb-0' : ''}`}>
       <LeadFilters
         runs={runs}
         runId={run?.id ?? null}
@@ -92,12 +118,37 @@ const LeadExplorer = ({
             threshold={threshold}
             onSelect={setSelectedLeadId}
           />
+          <div className='flex items-center gap-3'>
+            <button
+              type='button'
+              aria-pressed={nearMe}
+              onClick={toggleNearMe}
+              className={`rounded border px-3 py-2 font-mono text-xs transition-colors ${nearMe ? 'border-green-400 bg-green-400 text-black' : 'border-green-400/30 text-green-300 hover:border-green-400'}`}
+            >
+              Near me
+            </button>
+            {nearMe && locationStatus !== 'located' && (
+              <span role='status' className='font-mono text-xs text-green-300/60'>
+                {LOCATION_MESSAGES[locationStatus]}
+              </span>
+            )}
+          </div>
           <LeadList
             leads={visibleLeads}
             threshold={threshold}
             selectedLeadId={selectedLeadId}
             onSelect={setSelectedLeadId}
+            origin={origin}
           />
+          {selectedLead && (
+            <LeadDetailSheet
+              lead={selectedLead}
+              distanceMiles={
+                origin ? getLeadDistanceMiles(selectedLead, origin) : null
+              }
+              onClose={closeSheet}
+            />
+          )}
         </>
       )}
     </div>
