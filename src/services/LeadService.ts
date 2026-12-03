@@ -1,14 +1,18 @@
-import { eq, inArray, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { GraphQLError } from 'graphql'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
 
-import type { LeadStatus } from '@/graphql/schema'
+import type { LeadFilter } from '@/graphql/schema'
 import type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
 } from '@/libs/discovery'
+import type { DiscoveryRunRecord, LeadRecord } from '@/models'
 
-import { LeadKind } from '@/graphql/schema'
+import { LeadKind, LeadStatus } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
@@ -106,6 +110,32 @@ const chunk = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, (index + 1) * size))
 
+// One condition per set filter field; an empty status list doesn't filter
+const leadFilterConditions = (filter: LeadFilter): SQL[] => {
+  const conditions: SQL[] = []
+  if (filter.runId) conditions.push(eq(leads.lastSeenRunId, filter.runId))
+  if (filter.vertical) conditions.push(eq(leads.vertical, filter.vertical))
+  if (filter.kind) conditions.push(eq(leads.kind, filter.kind))
+  if (filter.scoreMin != null) {
+    conditions.push(gte(leads.score, filter.scoreMin))
+  }
+  if (filter.scoreMax != null) {
+    conditions.push(lte(leads.score, filter.scoreMax))
+  }
+  if (filter.status?.length) {
+    conditions.push(inArray(leads.status, filter.status))
+  }
+  if (filter.notVisited) conditions.push(eq(leads.status, LeadStatus.New))
+  return conditions
+}
+
+type SetLeadStatusInput = {
+  leadId: string
+  status: LeadStatus
+  note: string | null
+  userId: string
+}
+
 const BEARER_PREFIX = 'Bearer '
 
 export class LeadService {
@@ -155,6 +185,52 @@ export class LeadService {
       score,
       status,
     }))
+  }
+
+  /**
+   * Every lead matching the filter, best prospects (lowest score) first. Not paginated: a city
+   * is a few hundred leads and the map needs all of them.
+   */
+  async getLeads(filter: LeadFilter = {}): Promise<LeadRecord[]> {
+    return db
+      .select()
+      .from(leads)
+      .where(and(...leadFilterConditions(filter)))
+      .orderBy(sql`${leads.score} asc nulls last`, asc(leads.name))
+  }
+
+  async getDiscoveryRuns(): Promise<DiscoveryRunRecord[]> {
+    return db
+      .select()
+      .from(schemas.discoveryRuns)
+      .orderBy(desc(schemas.discoveryRuns.ranAt))
+  }
+
+  /**
+   * Append a lead_activity row and move leads.status to match, in one transaction.
+   */
+  async setLeadStatus({
+    leadId,
+    status,
+    note,
+    userId,
+  }: SetLeadStatusInput): Promise<LeadRecord> {
+    return db.transaction(async (tx) => {
+      const [lead] = await tx
+        .update(leads)
+        .set({ status })
+        .where(eq(leads.id, leadId))
+        .returning()
+      if (!lead) {
+        throw new GraphQLError('Lead not found', {
+          extensions: { code: 'NOT_FOUND' },
+        })
+      }
+      await tx
+        .insert(schemas.leadActivity)
+        .values({ leadId, status, note, createdBy: userId })
+      return lead
+    })
   }
 
   /**

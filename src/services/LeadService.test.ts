@@ -1,3 +1,4 @@
+import { and, eq, gte, inArray, lte } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -323,5 +324,114 @@ describe('LeadService.ingestRun', () => {
 
     expect(fake.leadInserts.map((batch) => batch.length)).toEqual([500, 500, 200])
     expect(result.created).toBe(1200)
+  })
+})
+
+// drizzle-orm's operators are mocked in tests/setup.ts, so these check which conditions are built
+describe('LeadService.getLeads', () => {
+  const service = new LeadService()
+  const { leads } = schemas
+
+  beforeEach(() => {
+    const chain = {
+      from: () => chain,
+      where: () => chain,
+      orderBy: async () => [],
+    }
+    vi.mocked(db.select).mockReturnValue(chain as never)
+  })
+
+  it('applies no condition without a filter', async () => {
+    await service.getLeads()
+
+    expect(and).toHaveBeenCalledWith()
+  })
+
+  it('turns every filter field into a condition', async () => {
+    await service.getLeads({
+      runId: 'run-1',
+      vertical: 'plumber',
+      kind: LeadKind.Scored,
+      scoreMin: 0,
+      scoreMax: 80,
+      status: [LeadStatus.New, LeadStatus.FollowUp],
+      notVisited: true,
+    })
+
+    expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, 'run-1')
+    expect(eq).toHaveBeenCalledWith(leads.vertical, 'plumber')
+    expect(eq).toHaveBeenCalledWith(leads.kind, LeadKind.Scored)
+    expect(gte).toHaveBeenCalledWith(leads.score, 0)
+    expect(lte).toHaveBeenCalledWith(leads.score, 80)
+    expect(inArray).toHaveBeenCalledWith(leads.status, [
+      LeadStatus.New,
+      LeadStatus.FollowUp,
+    ])
+    expect(eq).toHaveBeenCalledWith(leads.status, LeadStatus.New)
+    expect(vi.mocked(and).mock.calls[0]).toHaveLength(7)
+  })
+
+  it('ignores an empty status list and a false notVisited', async () => {
+    await service.getLeads({ status: [], notVisited: false })
+
+    expect(inArray).not.toHaveBeenCalled()
+    expect(eq).not.toHaveBeenCalled()
+    expect(and).toHaveBeenCalledWith()
+  })
+})
+
+describe('LeadService.setLeadStatus', () => {
+  const service = new LeadService()
+  const returning = vi.fn()
+  const set = vi.fn()
+  const values = vi.fn()
+
+  beforeEach(() => {
+    returning.mockReset()
+    set.mockReset()
+    values.mockReset()
+    const tx = {
+      update: () => ({
+        set: (changes: Row) => {
+          set(changes)
+          return { where: () => ({ returning }) }
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: async (row: Row) => values(table, row),
+      }),
+    }
+    vi.mocked(db.transaction).mockImplementation(async (callback) =>
+      callback(tx as never))
+  })
+
+  const input = {
+    leadId: 'lead-1',
+    status: LeadStatus.Pitched,
+    note: 'Owner wants a quote',
+    userId: 'admin-1',
+  }
+
+  it('updates the status and appends an activity row in one transaction', async () => {
+    returning.mockResolvedValue([{ id: 'lead-1', status: LeadStatus.Pitched }])
+
+    const result = await service.setLeadStatus(input)
+
+    expect(db.transaction).toHaveBeenCalledTimes(1)
+    expect(set).toHaveBeenCalledWith({ status: LeadStatus.Pitched })
+    expect(values).toHaveBeenCalledWith(schemas.leadActivity, {
+      leadId: 'lead-1',
+      status: LeadStatus.Pitched,
+      note: 'Owner wants a quote',
+      createdBy: 'admin-1',
+    })
+    expect(result).toEqual({ id: 'lead-1', status: LeadStatus.Pitched })
+  })
+
+  it('throws not found and writes no activity for an unknown lead', async () => {
+    returning.mockResolvedValue([])
+
+    await expect(service.setLeadStatus(input)).rejects.toThrow('Lead not found')
+    expect(values).not.toHaveBeenCalled()
   })
 })

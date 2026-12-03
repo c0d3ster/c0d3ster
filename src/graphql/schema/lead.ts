@@ -1,4 +1,14 @@
-import { registerEnumType } from 'type-graphql'
+import {
+  Field,
+  Float,
+  ID,
+  InputType,
+  Int,
+  ObjectType,
+  registerEnumType,
+} from 'type-graphql'
+
+import { ProjectFeature } from './project'
 
 export enum LeadKind {
   Scored = 'scored',
@@ -28,3 +38,200 @@ registerEnumType(LeadStatus, {
   name: 'LeadStatus',
   description: 'Outreach status of a lead',
 })
+
+// Latest per-signal score breakdown; a signal the run could not measure is null
+@ObjectType('LeadSignals')
+export class LeadSignals {
+  @Field(() => Float, { nullable: true })
+  visual?: number | null
+
+  @Field(() => Float, { nullable: true })
+  staticV2?: number | null
+
+  @Field(() => Float, { nullable: true })
+  code?: number | null
+
+  @Field(() => Float, { nullable: true })
+  seo?: number | null
+
+  @Field(() => Float, { nullable: true })
+  accessibility?: number | null
+
+  @Field(() => Float, { nullable: true })
+  bestPractices?: number | null
+
+  @Field(() => Float, { nullable: true })
+  performance?: number | null
+}
+
+@ObjectType('Lead')
+export class Lead {
+  @Field(() => ID)
+  id!: string
+
+  @Field(() => String)
+  placeId!: string
+
+  @Field(() => String)
+  name!: string
+
+  @Field(() => String, { nullable: true })
+  vertical?: string | null
+
+  @Field(() => String, { nullable: true })
+  phone?: string | null
+
+  @Field(() => String, { nullable: true })
+  address?: string | null
+
+  @Field(() => String, { nullable: true })
+  city?: string | null
+
+  @Field(() => String, { nullable: true })
+  state?: string | null
+
+  @Field(() => String, { nullable: true })
+  email?: string | null
+
+  // Null for greenfield leads
+  @Field(() => String, { nullable: true })
+  url?: string | null
+
+  @Field(() => Float, { nullable: true })
+  latitude?: number | null
+
+  @Field(() => Float, { nullable: true })
+  longitude?: number | null
+
+  @Field(() => LeadKind)
+  kind!: LeadKind
+
+  @Field(() => Int)
+  reviewCount!: number
+
+  @Field(() => Float, { nullable: true })
+  rating?: number | null
+
+  // 0 to 100, lower is a better prospect
+  @Field(() => Float, { nullable: true })
+  score?: number | null
+
+  @Field(() => Float, { nullable: true })
+  previousScore?: number | null
+
+  @Field(() => Boolean, { nullable: true })
+  pitch?: boolean | null
+
+  @Field(() => LeadSignals, { nullable: true })
+  signals?: LeadSignals | null
+
+  @Field(() => [ProjectFeature], { nullable: true })
+  detectedFeatures?: ProjectFeature[] | null
+
+  @Field(() => String, { nullable: true })
+  notes?: string | null
+
+  @Field(() => Boolean, { nullable: true })
+  hasLogo?: boolean | null
+
+  @Field(() => LeadStatus)
+  status!: LeadStatus
+
+  @Field(() => ID)
+  firstSeenRunId!: string
+
+  @Field(() => ID)
+  lastSeenRunId!: string
+
+  @Field(() => ID, { nullable: true })
+  projectRequestId?: string | null
+
+  @Field(() => String)
+  createdAt!: string
+
+  @Field(() => String)
+  updatedAt!: string
+}
+
+@ObjectType('DiscoveryRun')
+export class DiscoveryRun {
+  @Field(() => ID)
+  id!: string
+
+  // the-modernizer runId
+  @Field(() => String)
+  externalRunId!: string
+
+  @Field(() => String, { nullable: true })
+  city?: string | null
+
+  @Field(() => String, { nullable: true })
+  state?: string | null
+
+  @Field(() => String)
+  ranAt!: string
+
+  @Field(() => Int)
+  pitchThreshold!: number
+
+  @Field(() => Int)
+  schemaVersion!: number
+
+  @Field(() => Int)
+  leadCount!: number
+
+  @Field(() => Int)
+  pitchCount!: number
+
+  @Field(() => Int)
+  greenfieldCount!: number
+
+  @Field(() => Int)
+  unreachableCount!: number
+
+  @Field(() => Int)
+  foundCount!: number
+
+  @Field(() => Int)
+  filteredCount!: number
+
+  @Field(() => Int)
+  skippedKnownCount!: number
+
+  // Queries that hit the Places 60-result cap
+  @Field(() => [String])
+  truncatedQueries!: string[]
+
+  @Field(() => Float, { nullable: true })
+  costUsd?: number | null
+
+  @Field(() => String)
+  createdAt!: string
+}
+
+// Every set field narrows the result; unset fields don't filter
+@InputType('LeadFilter')
+export class LeadFilter {
+  // Leads last seen in this run
+  @Field(() => ID, { nullable: true })
+  runId?: string
+
+  @Field(() => String, { nullable: true })
+  vertical?: string
+
+  @Field(() => LeadKind, { nullable: true })
+  kind?: LeadKind
+
+  @Field(() => Float, { nullable: true })
+  scoreMin?: number
+
+  @Field(() => Float, { nullable: true })
+  scoreMax?: number
+
+  @Field(() => [LeadStatus], { nullable: true })
+  status?: LeadStatus[]
+
+  // Shorthand for status new
+  @Field(() => Boolean, { nullable: true })
+  notVisited?: boolean
+}
