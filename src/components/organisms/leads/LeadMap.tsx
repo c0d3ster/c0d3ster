@@ -1,0 +1,227 @@
+'use client'
+
+import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl'
+import type {
+  LayerProps,
+  MapLayerMouseEvent,
+  MapRef,
+} from 'react-map-gl/maplibre'
+
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Layer,
+  Map as MapGL,
+  NavigationControl,
+  Source,
+} from 'react-map-gl/maplibre'
+
+import { MAP_STYLE_URL } from '@/constants'
+
+import type { Lead } from './leadMapUtils'
+
+import {
+  createDiamondImage,
+  getLeadBounds,
+  toLeadFeatureCollection,
+} from './leadMapUtils'
+
+const SOURCE_ID = 'leads'
+const DIAMOND_IMAGE = 'lead-diamond'
+const DIAMOND_SIZE = 32
+const DIAMOND_PIXEL_RATIO = 2
+// Half the diamond's diagonal in CSS pixels at icon-size 1
+const DIAMOND_HALF_WIDTH = (DIAMOND_SIZE * 0.375) / DIAMOND_PIXEL_RATIO
+
+// Virginia Beach, the first market, until the leads fit the view
+const INITIAL_VIEW = { longitude: -76.03, latitude: 36.84, zoom: 10 }
+
+const NOT_CLUSTER: ExpressionSpecification = ['!', ['has', 'point_count']]
+
+const clusterLayer: LayerProps = {
+  id: 'lead-clusters',
+  type: 'circle',
+  source: SOURCE_ID,
+  filter: ['has', 'point_count'],
+  paint: {
+    'circle-color': '#16a34a',
+    'circle-opacity': 0.85,
+    'circle-stroke-color': '#ffffff',
+    'circle-stroke-width': 2,
+    'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 50, 26],
+  },
+}
+
+const clusterCountLayer: LayerProps = {
+  id: 'lead-cluster-count',
+  type: 'symbol',
+  source: SOURCE_ID,
+  filter: ['has', 'point_count'],
+  layout: {
+    'text-field': '{point_count_abbreviated}',
+    'text-font': ['Noto Sans Bold'],
+    'text-size': 13,
+  },
+  paint: { 'text-color': '#ffffff' },
+}
+
+// Pitch leads (filled, sized by score) and above-threshold dots
+const circleLayer: LayerProps = {
+  id: 'lead-circles',
+  type: 'circle',
+  source: SOURCE_ID,
+  filter: [
+    'all',
+    NOT_CLUSTER,
+    ['in', ['get', 'markerKind'], ['literal', ['pitch', 'above']]],
+  ],
+  paint: {
+    'circle-color': ['get', 'color'],
+    'circle-radius': ['get', 'radius'],
+    'circle-opacity': ['case', ['==', ['get', 'markerKind'], 'above'], 0.5, 1],
+    'circle-stroke-color': '#ffffff',
+    'circle-stroke-width': 1,
+  },
+}
+
+// Unreachable leads: hollow orange ring
+const ringLayer: LayerProps = {
+  id: 'lead-rings',
+  type: 'circle',
+  source: SOURCE_ID,
+  filter: ['all', NOT_CLUSTER, ['==', ['get', 'markerKind'], 'unreachable']],
+  paint: {
+    'circle-color': 'rgba(0, 0, 0, 0)',
+    'circle-radius': ['get', 'radius'],
+    'circle-stroke-color': ['get', 'color'],
+    'circle-stroke-width': 3,
+  },
+}
+
+// Greenfield leads: tinted diamond, sized by review count
+const diamondLayer: LayerProps = {
+  id: 'lead-diamonds',
+  type: 'symbol',
+  source: SOURCE_ID,
+  filter: ['all', NOT_CLUSTER, ['==', ['get', 'markerKind'], 'greenfield']],
+  layout: {
+    'icon-image': DIAMOND_IMAGE,
+    'icon-size': ['/', ['get', 'radius'], DIAMOND_HALF_WIDTH],
+    'icon-allow-overlap': true,
+  },
+  paint: { 'icon-color': ['get', 'color'] },
+}
+
+// Status badge (visited, won, do not contact) at the marker's top right
+const badgeLayer: LayerProps = {
+  id: 'lead-badges',
+  type: 'circle',
+  source: SOURCE_ID,
+  filter: ['all', NOT_CLUSTER, ['!=', ['get', 'badge'], '']],
+  paint: {
+    'circle-color': ['get', 'badge'],
+    'circle-radius': 4,
+    'circle-stroke-color': '#ffffff',
+    'circle-stroke-width': 1.5,
+    'circle-translate': [8, -8],
+  },
+}
+
+const INTERACTIVE_LAYERS = [
+  'lead-clusters',
+  'lead-circles',
+  'lead-rings',
+  'lead-diamonds',
+]
+
+type LeadMapProps = {
+  leads: readonly Lead[]
+  threshold: number
+  onSelect: (leadId: string) => void
+}
+
+export const LeadMap = ({
+  leads,
+  threshold,
+  onSelect,
+}: LeadMapProps): React.ReactElement => {
+  const mapRef = useRef<MapRef>(null)
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [cursor, setCursor] = useState('')
+
+  const data = useMemo(
+    () => toLeadFeatureCollection(leads, threshold),
+    [leads, threshold]
+  )
+  const bounds = useMemo(() => getLeadBounds(leads), [leads])
+
+  useEffect(() => {
+    if (!isLoaded || !bounds) return
+    mapRef.current?.fitBounds(bounds, { padding: 48, maxZoom: 15 })
+  }, [isLoaded, bounds])
+
+  const handleLoad = useCallback((): void => {
+    const map = mapRef.current
+    if (map && !map.hasImage(DIAMOND_IMAGE)) {
+      map.addImage(DIAMOND_IMAGE, createDiamondImage(DIAMOND_SIZE), {
+        sdf: true,
+        pixelRatio: DIAMOND_PIXEL_RATIO,
+      })
+    }
+    setIsLoaded(true)
+  }, [])
+
+  const handleClick = useCallback(
+    async (event: MapLayerMouseEvent): Promise<void> => {
+      const feature = event.features?.[0]
+      if (!feature) return
+
+      const clusterId: unknown = feature.properties.cluster_id
+      if (typeof clusterId === 'number') {
+        const source = mapRef.current?.getSource<GeoJSONSource>(SOURCE_ID)
+        if (!source || feature.geometry.type !== 'Point') return
+        const zoom = await source.getClusterExpansionZoom(clusterId)
+        const [longitude = 0, latitude = 0] = feature.geometry.coordinates
+        mapRef.current?.easeTo({ center: [longitude, latitude], zoom })
+        return
+      }
+
+      const leadId: unknown = feature.properties.id
+      if (typeof leadId === 'string') onSelect(leadId)
+    },
+    [onSelect]
+  )
+
+  return (
+    <div className='h-[60vh] min-h-80 w-full overflow-hidden rounded-lg border border-green-400/20'>
+      <MapGL
+        ref={mapRef}
+        initialViewState={INITIAL_VIEW}
+        mapStyle={MAP_STYLE_URL}
+        interactiveLayerIds={INTERACTIVE_LAYERS}
+        cursor={cursor}
+        onLoad={handleLoad}
+        onClick={(event) => void handleClick(event)}
+        onMouseEnter={() => setCursor('pointer')}
+        onMouseLeave={() => setCursor('')}
+      >
+        <NavigationControl position='top-right' showCompass={false} />
+        <Source
+          id={SOURCE_ID}
+          type='geojson'
+          data={data}
+          cluster
+          clusterMaxZoom={14}
+          clusterRadius={50}
+        >
+          <Layer {...clusterLayer} />
+          <Layer {...clusterCountLayer} />
+          <Layer {...circleLayer} />
+          <Layer {...ringLayer} />
+          <Layer {...diamondLayer} />
+          <Layer {...badgeLayer} />
+        </Source>
+      </MapGL>
+    </div>
+  )
+}
