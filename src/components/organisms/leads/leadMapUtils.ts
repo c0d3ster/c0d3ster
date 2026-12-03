@@ -149,6 +149,9 @@ export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
 export const getStatusBadge = (status: LeadStatus): StatusBadge | null =>
   STATUS_BADGES[status] ?? null
 
+export const formatScore = (score: number | null | undefined): string =>
+  score === null || score === undefined ? '-' : String(Math.round(score))
+
 const hasCoordinates = (
   lead: Lead
 ): lead is Lead & { latitude: number; longitude: number } =>
