@@ -36,6 +36,7 @@ const validPayload: DiscoveryRunExport = {
   area: { kind: 'city', city: 'Virginia Beach', state: 'VA' },
   ranAt: '2026-11-21T14:00:00.000Z',
   pitchThreshold: 81,
+  maybeThreshold: 86,
   coverage: {
     foundCount: 1,
     dedupedCount: 1,
@@ -44,6 +45,7 @@ const validPayload: DiscoveryRunExport = {
     scoredCount: 1,
     unreachableCount: 0,
     pitchCount: 1,
+    maybeCount: 0,
     truncatedQueries: [],
     failedQueries: [],
   },

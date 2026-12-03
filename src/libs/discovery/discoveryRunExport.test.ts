@@ -10,6 +10,7 @@ const payload = {
   area: { kind: 'zips', zips: ['23451', '23452'] },
   ranAt: '2026-11-21T14:00:00.000Z',
   pitchThreshold: 81,
+  maybeThreshold: 86,
   coverage: {
     foundCount: 120,
     dedupedCount: 100,
@@ -18,6 +19,7 @@ const payload = {
     scoredCount: 70,
     unreachableCount: 5,
     pitchCount: 30,
+    maybeCount: 10,
     truncatedQueries: ['plumber 23451'],
     failedQueries: [],
   },

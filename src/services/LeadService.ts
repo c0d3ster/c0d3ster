@@ -176,9 +176,11 @@ export class LeadService {
           area: payload.area,
           ranAt: new Date(payload.ranAt),
           pitchThreshold: Math.round(payload.pitchThreshold),
+          maybeThreshold: Math.round(payload.maybeThreshold),
           schemaVersion: payload.version,
           leadCount: runLeads.length,
           pitchCount: payload.coverage.pitchCount,
+          maybeCount: payload.coverage.maybeCount,
           greenfieldCount: runLeads.filter(
             ({ kind }) => kind === LeadKind.Greenfield
           ).length,

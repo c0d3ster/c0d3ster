@@ -64,9 +64,12 @@ export const discoveryRuns = pgTable(
     ranAt: timestamp('ran_at').notNull(),
     // Stored per run so old scores keep their meaning
     pitchThreshold: integer('pitch_threshold').notNull(),
+    // Composites from pitchThreshold up to this are maybes
+    maybeThreshold: integer('maybe_threshold').notNull(),
     schemaVersion: integer('schema_version').notNull(),
     leadCount: integer('lead_count').notNull().default(0),
     pitchCount: integer('pitch_count').notNull().default(0),
+    maybeCount: integer('maybe_count').notNull().default(0),
     greenfieldCount: integer('greenfield_count').notNull().default(0),
     unreachableCount: integer('unreachable_count').notNull().default(0),
     foundCount: integer('found_count').notNull().default(0),
