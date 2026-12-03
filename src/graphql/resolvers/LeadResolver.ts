@@ -38,7 +38,7 @@ export class LeadResolver {
 
   @Query(() => [Lead])
   async leads(
-    @Arg('filter', () => LeadFilter, { nullable: true }) filter?: LeadFilter
+    @Arg('filter', () => LeadFilter, { nullable: true }) filter?: LeadFilter | null
   ): Promise<Lead[]> {
     await this.requireAdmin()
     const leads = await this.leadService.getLeads(filter)

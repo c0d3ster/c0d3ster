@@ -82,18 +82,25 @@ export const SET_LEAD_STATUS = gql`
   }
 `
 
-export const useGetLeads = (filter?: GetLeadsQueryVariables['filter']) =>
+export const useGetLeads = (
+  filter?: GetLeadsQueryVariables['filter']
+): useQuery.Result<GetLeadsQuery, GetLeadsQueryVariables> =>
   useQuery<GetLeadsQuery, GetLeadsQueryVariables>(GET_LEADS, {
     variables: { filter },
     fetchPolicy: 'cache-and-network',
   })
 
-export const useGetDiscoveryRuns = () =>
+export const useGetDiscoveryRuns = (): useQuery.Result<GetDiscoveryRunsQuery> =>
   useQuery<GetDiscoveryRunsQuery>(GET_DISCOVERY_RUNS, {
     fetchPolicy: 'cache-and-network',
   })
 
-export const useSetLeadStatus = () =>
+// Refetch the lists so filtered views drop leads that no longer match
+export const useSetLeadStatus = (): useMutation.ResultTuple<
+  SetLeadStatusMutation,
+  SetLeadStatusMutationVariables
+> =>
   useMutation<SetLeadStatusMutation, SetLeadStatusMutationVariables>(
-    SET_LEAD_STATUS
+    SET_LEAD_STATUS,
+    { refetchQueries: [GET_LEADS] }
   )
