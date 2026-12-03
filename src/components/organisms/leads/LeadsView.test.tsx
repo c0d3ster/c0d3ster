@@ -20,10 +20,16 @@ import { LeadsView } from './LeadsView'
 const mockUseGetDiscoveryRuns = vi.hoisted(() => vi.fn())
 const mockUseGetLeads = vi.hoisted(() => vi.fn())
 
+const mockUseGeolocation = vi.hoisted(() => vi.fn())
+const mockLocate = vi.hoisted(() => vi.fn())
+
 vi.mock('@/apiClients/leadApiClient', () => ({
   useGetDiscoveryRuns: mockUseGetDiscoveryRuns,
   useGetLeads: mockUseGetLeads,
+  useSetLeadStatus: () => [vi.fn(), { loading: false }],
 }))
+
+vi.mock('@/hooks', () => ({ useGeolocation: mockUseGeolocation }))
 
 // MapLibre needs WebGL, which jsdom lacks: stand in a plain element
 vi.mock('react-map-gl/maplibre', () => ({
@@ -90,8 +96,8 @@ const leads = [
   makeLead({ id: 'x', name: 'Xray HVAC', score: 95 }),
 ]
 
-const listNames = (): string[] =>
-  within(screen.getByRole('region', { name: 'Leads by priority' }))
+const listNames = (name = 'Leads by priority'): string[] =>
+  within(screen.getByRole('region', { name }))
     .getAllByRole('listitem')
     .map((item) => item.querySelector('.font-bold')?.textContent ?? '')
 
@@ -103,6 +109,48 @@ describe('LeadsView', () => {
       dataState: 'complete',
     })
     mockUseGetLeads.mockReturnValue({ data: { leads }, dataState: 'complete' })
+    mockUseGeolocation.mockReturnValue({ position: null, status: 'idle', locate: mockLocate })
+  })
+
+  it('opens the detail sheet when a row is tapped', () => {
+    render(<LeadsView />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Bravo Dental/ }))
+
+    expect(screen.getByRole('dialog', { name: 'Bravo Dental' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('sorts by distance near me, with unlocated leads last', () => {
+    mockUseGeolocation.mockReturnValue({
+      position: { latitude: 36.8, longitude: -76 },
+      status: 'located',
+      locate: mockLocate,
+    })
+    mockUseGetLeads.mockReturnValue({
+      data: { leads: leads.map((lead) => (lead.id === 'a' ? { ...lead, latitude: 37.5 } : lead)) },
+      dataState: 'complete',
+    })
+    render(<LeadsView />)
+
+    // Bravo sits on the origin, Alpha is farther, Gamma has no coordinates
+    fireEvent.click(screen.getByRole('button', { name: 'Near me' }))
+
+    expect(mockLocate).toHaveBeenCalled()
+    expect(listNames('Leads by distance')).toEqual(['Bravo Dental', 'Alpha Plumbing', 'Gamma Roofing'])
+  })
+
+  it('keeps the priority sort when location is denied', () => {
+    mockUseGeolocation.mockReturnValue({ position: null, status: 'denied', locate: mockLocate })
+    render(<LeadsView />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Near me' }))
+
+    expect(screen.getByRole('status').textContent).toContain('Location denied')
+    expect(listNames()).toEqual(['Alpha Plumbing', 'Bravo Dental', 'Gamma Roofing'])
   })
 
   afterEach(cleanup)

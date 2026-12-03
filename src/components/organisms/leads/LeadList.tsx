@@ -1,6 +1,12 @@
+import type { GeoPoint } from '@/hooks'
+
+import { LeadStatusBadge } from '@/components/atoms'
+
 import type { Lead } from './leadMapUtils'
 
+import { getLeadDistanceMiles } from './leadDetailUtils'
 import {
+  formatScore,
   getMarkerStyle,
   getStatusBadge,
   LEAD_KIND_LABELS,
@@ -8,21 +14,21 @@ import {
 } from './leadMapUtils'
 
 type LeadListProps = {
-  // Already filtered and sorted by priority
+  // Already filtered and sorted
   leads: readonly Lead[]
   threshold: number
   selectedLeadId: string | null
   onSelect: (leadId: string) => void
+  // Set while sorting by distance, so rows show how far each lead is
+  origin?: GeoPoint | null
 }
-
-const formatScore = (score: number | null | undefined): string =>
-  score === null || score === undefined ? '-' : String(Math.round(score))
 
 export const LeadList = ({
   leads,
   threshold,
   selectedLeadId,
   onSelect,
+  origin,
 }: LeadListProps): React.ReactElement => {
   if (leads.length === 0) {
     return (
@@ -33,7 +39,7 @@ export const LeadList = ({
   }
 
   return (
-    <section aria-label='Leads by priority'>
+    <section aria-label={origin ? 'Leads by distance' : 'Leads by priority'}>
       <h2 className='mb-2 font-mono text-sm text-green-300/70 uppercase'>
         {leads.length} {leads.length === 1 ? 'lead' : 'leads'}
       </h2>
@@ -42,6 +48,7 @@ export const LeadList = ({
           const { color } = getMarkerStyle(lead, threshold)
           const badge = getStatusBadge(lead.status)
           const isSelected = lead.id === selectedLeadId
+          const distance = origin ? getLeadDistanceMiles(lead, origin) : null
           const hasLocation =
             typeof lead.latitude === 'number' &&
             typeof lead.longitude === 'number'
@@ -65,6 +72,7 @@ export const LeadList = ({
                   </span>
                   <span className='block truncate font-mono text-xs text-green-300/60'>
                     {[
+                      distance === null ? null : `${distance.toFixed(1)} mi`,
                       lead.vertical,
                       LEAD_KIND_LABELS[lead.kind],
                       `${lead.reviewCount} reviews`,
@@ -78,12 +86,10 @@ export const LeadList = ({
                   <span className='font-mono text-lg font-bold text-green-300'>
                     {formatScore(lead.score)}
                   </span>
-                  <span
-                    className='rounded border border-green-400/20 px-1.5 font-mono text-[10px] text-green-300/80 uppercase'
-                    style={badge ? { borderColor: badge.color } : undefined}
-                  >
-                    {LEAD_STATUS_LABELS[lead.status]}
-                  </span>
+                  <LeadStatusBadge
+                    label={LEAD_STATUS_LABELS[lead.status]}
+                    color={badge?.color}
+                  />
                 </span>
               </button>
             </li>
