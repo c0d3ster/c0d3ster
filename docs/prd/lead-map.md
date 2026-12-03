@@ -85,8 +85,9 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 | scan_request_id | uuid, nullable (FK added with `scan_requests`) | set when the run came from a map scan request (Map-based scans) |
 | ran_at | timestamp | |
 | pitch_threshold | integer | stored per run so old scores keep their meaning |
+| maybe_threshold | integer | payload `maybeThreshold`; composites from pitch_threshold up to this are maybes, stored per run like pitch_threshold |
 | schema_version | integer | payload `version` |
-| lead_count, pitch_count, greenfield_count, unreachable_count | integer | |
+| lead_count, pitch_count, maybe_count, greenfield_count, unreachable_count | integer | |
 | found_count, filtered_count, skipped_known_count | integer | coverage funnel, see Run coverage |
 | truncated_queries | json | queries that hit the 60-result cap, e.g. `["restaurant 23451 VA"]` |
 | cost_usd | decimal(10,2) | model spend reported by the run, nullable |

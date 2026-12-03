@@ -73,6 +73,7 @@ const runExport = (
   area: { kind: 'city', city: 'Virginia Beach', state: 'VA' },
   ranAt: '2026-11-21T14:00:00.000Z',
   pitchThreshold: 81,
+  maybeThreshold: 86,
   coverage: {
     foundCount: 120,
     dedupedCount: 100,
@@ -81,6 +82,7 @@ const runExport = (
     scoredCount: 70,
     unreachableCount: 5,
     pitchCount: 30,
+    maybeCount: 10,
     truncatedQueries: [],
     failedQueries: [],
   },
@@ -235,6 +237,8 @@ describe('LeadService.ingestRun', () => {
       leadCount: 2,
       greenfieldCount: 1,
       pitchThreshold: 81,
+      maybeThreshold: 86,
+      maybeCount: 10,
       schemaVersion: 1,
     })
     expect(fake.leadRows.get('A')).toMatchObject({
