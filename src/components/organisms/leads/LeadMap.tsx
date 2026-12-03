@@ -146,6 +146,7 @@ export const LeadMap = ({
   onSelect,
 }: LeadMapProps): React.ReactElement => {
   const mapRef = useRef<MapRef>(null)
+  const hasFitted = useRef(false)
   const [isLoaded, setIsLoaded] = useState(false)
   const [cursor, setCursor] = useState('')
 
@@ -155,8 +156,11 @@ export const LeadMap = ({
   )
   const bounds = useMemo(() => getLeadBounds(leads), [leads])
 
+  // Fit once per mount (LeadsView remounts per run) so filter changes and
+  // refetches don't discard the user's pan/zoom
   useEffect(() => {
-    if (!isLoaded || !bounds) return
+    if (!isLoaded || !bounds || hasFitted.current) return
+    hasFitted.current = true
     mapRef.current?.fitBounds(bounds, { padding: 48, maxZoom: 15 })
   }, [isLoaded, bounds])
 

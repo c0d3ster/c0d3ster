@@ -113,5 +113,6 @@ export const LeadsView = (): React.ReactElement => {
   const runs = data.discoveryRuns
   const run = runs.find(({ id }) => id === runId) ?? getLatestRun(runs)
 
-  return <LeadExplorer runs={runs} run={run} onRunChange={setRunId} />
+  // Keyed by run so filters and the map's fitted view reset per run
+  return <LeadExplorer key={run?.id} runs={runs} run={run} onRunChange={setRunId} />
 }
