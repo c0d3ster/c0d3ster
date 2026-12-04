@@ -265,8 +265,11 @@ export type LeadFilter = {
 
 /** How a discovered lead was classified by its latest run */
 export enum LeadKind {
+  DeadSite = 'DeadSite',
   Greenfield = 'Greenfield',
+  ParkedDomain = 'ParkedDomain',
   Scored = 'Scored',
+  SocialPage = 'SocialPage',
   Unreachable = 'Unreachable'
 }
 

@@ -225,6 +225,29 @@ describe('LeadService.ingestRun', () => {
     )
   })
 
+  it('counts greenfield and unreachable runs from the leads by kind', async () => {
+    await service.ingestRun(
+      runExport('vb-kinds', [
+        lead('S'),
+        lead('G', { kind: LeadKind.Greenfield }),
+        lead('D', { kind: LeadKind.DeadSite }),
+        lead('P', { kind: LeadKind.ParkedDomain }),
+        lead('F', { kind: LeadKind.SocialPage }),
+        lead('U', { kind: LeadKind.Unreachable }),
+      ]),
+      null
+    )
+
+    expect(fake.runs.get('vb-kinds')).toMatchObject({
+      leadCount: 6,
+      greenfieldCount: 1,
+      unreachableCount: 1,
+    })
+    expect(fake.leadRows.get('P')).toMatchObject({
+      kind: LeadKind.ParkedDomain,
+    })
+  })
+
   it('creates the run and its leads', async () => {
     const result = await service.ingestRun(
       runExport('vb-1', [lead('A'), lead('B', { kind: LeadKind.Greenfield })]),

@@ -14,7 +14,7 @@ The Modernizer can find local businesses and score how dated their sites are, bu
 
 ## Goals
 
-1. See every scored, greenfield and unreachable lead for a city on a map, ranked by how good a prospect it is.
+1. See every lead for a city on a map (scored, greenfield, dead site, parked domain, social page, unreachable), ranked by how good a prospect it is.
 2. Work a city in person from a phone: near me, tap to call, directions, set a status, write a note.
 3. Re-scan a city without losing visit history (upsert on Google `place_id`).
 4. Turn a won lead into a c0d3ster project request with its score and detected features carried over.
@@ -38,7 +38,7 @@ The Modernizer can find local businesses and score how dated their sites are, bu
 Already built in the-modernizer (`scripts/discover-candidates.ts`, merged plus open PRs #35 and #39):
 
 - **Source:** Google Places API (New) Text Search, one query per vertical per city (`"plumber Virginia Beach VA"`), up to 60 results per query, deduped by `place_id`. Field mask includes website, rating, review count, phone, address and, with #39, `places.location` for lat/lng at no extra request.
-- **Output:** `candidates.csv` (has a site, scored), `greenfield-leads.csv` (no site), `unreachable.csv` (site failed to load).
+- **Output:** `candidates.csv` (has a site, scored), `greenfield-leads.csv` (no site), `unreachable.csv` (site couldn't be scored: dead, parked, a social page, or blocked by a bot check; `site_status` says which).
 
 Needed before a big-city run: split queries by ZIP or neighborhood (or a location-bias grid), because 60 results per query misses most businesses in a city of about 450,000.
 
@@ -71,7 +71,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 
 **Enums**
 
-- `lead_kind`: `scored`, `greenfield`, `unreachable`
+- `lead_kind`: `scored`, `greenfield`, `dead_site`, `parked_domain`, `social_page`, `unreachable`, matching the-modernizer's `LEAD_KINDS`. `dead_site`: the listed site doesn't load (DNS, connection, TLS or an error status). `parked_domain`: the domain resolves to a parking or for-sale page. `social_page`: the listed website is a social profile. `unreachable`: a bot check or rate limit answered, so the site may be fine. The lead's `notes` keep the detail.
 - `lead_status`: `new`, `visited`, `pitched`, `follow_up`, `request_sent`, `won`, `not_interested`, `do_not_contact`. `request_sent` means the lead was converted and the project request email went out; it becomes `won` when the owner signs up and claims the request.
 
 **`discovery_runs`**
@@ -143,7 +143,7 @@ Re-import rule: an upsert copies the current `score` into `previous_score` (only
 Places Text Search returns no total count, so "how many exist" can't be known exactly. What a run can report:
 
 - **Truncated queries:** a query that still returns a `nextPageToken` after its third page (60 results) has more results than it gave. The run lists those queries; any listed query means that vertical in that area needs a finer split (ZIP, neighborhood, narrower term). No truncated queries means the run saw everything Places would show for those searches.
-- **Funnel counts per run:** found (raw results across queries), after dedupe, filtered (chains and review-count bounds), skipped as known, scored, unreachable, pitch. Printed at the end of the run, included in `DiscoveryRunExport`, stored on `discovery_runs`, and shown per run on the map page.
+- **Funnel counts per run:** found (raw results across queries), after dedupe, filtered (chains and review-count bounds), skipped as known, scored, unreachable, pitch. Printed at the end of the run, included in `DiscoveryRunExport`, stored on `discovery_runs`, and shown per run on the map page. `discovery_runs.unreachable_count` counts only `unreachable`-kind leads (blocked by a bot check); dead sites, parked domains and social pages are counted by kind from `leads`.
 
 ## Map UI (c0d3ster)
 

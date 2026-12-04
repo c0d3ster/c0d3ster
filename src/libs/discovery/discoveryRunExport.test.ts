@@ -71,6 +71,27 @@ describe('discoveryRunExportSchema', () => {
     ).toBe(false)
   })
 
+  it.each(['dead_site', 'parked_domain', 'social_page', 'unreachable'])(
+    'accepts a %s lead, as the-modernizer sends',
+    (kind): void => {
+      const [first] = payload.leads
+      const leads = [{ ...first, kind }]
+
+      expect(
+        discoveryRunExportSchema.safeParse({ ...payload, leads }).success
+      ).toBe(true)
+    }
+  )
+
+  it('rejects a lead kind the-modernizer does not send', (): void => {
+    const [first] = payload.leads
+    const leads = [{ ...first, kind: 'blocked' }]
+
+    expect(
+      discoveryRunExportSchema.safeParse({ ...payload, leads }).success
+    ).toBe(false)
+  })
+
   it('rejects a detected feature c0d3ster does not know', () => {
     const [first] = payload.leads
     const leads = [

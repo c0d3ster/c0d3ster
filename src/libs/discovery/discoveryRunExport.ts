@@ -2,7 +2,8 @@
 // DiscoveryRunExport v1. The two repos share no package, so re-sync this copy when the
 // modernizer's schema changes. Only the enums differ: the lead kind and detected feature values
 // match c0d3ster's LeadKind and ProjectFeature, so this copy uses those enums directly.
-// Coverage deadSiteCount, socialPageCount and blockedCount are intentionally not stored; zod strips them.
+// Coverage deadSiteCount, parkedDomainCount, socialPageCount and blockedCount are intentionally not
+// stored; zod strips them. Ingest counts each kind from the leads instead.
 import { z } from 'zod'
 
 import { LeadKind, ProjectFeature } from '@/graphql/schema'
@@ -71,7 +72,7 @@ const leadSchema = z.object({
   url: z.string().nullable(),
   reviewCount: count,
   rating: z.number().min(0).max(5).nullable(),
-  // Composite; null for greenfield and unreachable
+  // Composite; null for every kind but scored
   score: z.number().min(0).max(100).nullable(),
   pitch: z.boolean().nullable(),
   signals: leadSignalsSchema.nullable(),
@@ -87,6 +88,8 @@ const runCoverageSchema = z.object({
   filteredCount: count,
   skippedKnownCount: count,
   scoredCount: count,
+  // Every candidate whose site couldn't be scored: dead, parked, social and blocked together.
+  // Ingest stores the count of unreachable-kind leads instead.
   unreachableCount: count,
   pitchCount: count,
   // Scored from pitchThreshold up to maybeThreshold
