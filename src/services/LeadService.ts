@@ -303,7 +303,11 @@ export class LeadService {
           greenfieldCount: runLeads.filter(
             ({ kind }) => kind === LeadKind.Greenfield
           ).length,
-          unreachableCount: payload.coverage.unreachableCount,
+          // Counted from the leads like greenfieldCount: the payload's unreachableCount also
+          // sums dead sites, parked domains and social pages, which are leads of their own kinds
+          unreachableCount: runLeads.filter(
+            ({ kind }) => kind === LeadKind.Unreachable
+          ).length,
           foundCount: payload.coverage.foundCount,
           filteredCount: payload.coverage.filteredCount,
           skippedKnownCount: payload.coverage.skippedKnownCount,
