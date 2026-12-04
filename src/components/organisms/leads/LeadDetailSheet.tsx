@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { useSetLeadStatus } from '@/apiClients/leadApiClient'
 import { LeadStatusBadge } from '@/components/atoms'
@@ -44,11 +44,31 @@ export const LeadDetailSheet = ({
   actions,
 }: LeadDetailSheetProps): React.ReactElement => {
   const titleId = useId()
+  const closeRef = useRef<HTMLButtonElement>(null)
   const [setLeadStatus, { loading }] = useSetLeadStatus()
+
+  // Focus moves into the sheet on open and back to where it was on close
+  useEffect(() => {
+    const previous = document.activeElement
+    closeRef.current?.focus()
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus()
+    }
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      // Escape while typing a note should not throw the note away
+      const { target } = event
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return
+      }
+      onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -56,10 +76,10 @@ export const LeadDetailSheet = ({
 
   const problems = getLeadProblems(lead)
   const callHref = getCallHref(lead)
-  const directionsUrl = getDirectionsUrl(
-    lead,
+  const apple =
+    typeof navigator !== 'undefined' &&
     isAppleMobile(navigator.userAgent, navigator.maxTouchPoints)
-  )
+  const directionsUrl = getDirectionsUrl(lead, apple)
   const badge = getStatusBadge(lead.status)
 
   const saveStatus = async (
@@ -90,6 +110,7 @@ export const LeadDetailSheet = ({
   return (
     <section
       role='dialog'
+      aria-modal='true'
       aria-labelledby={titleId}
       className='fixed inset-x-0 bottom-0 z-40 max-h-[80vh] space-y-4 overflow-y-auto rounded-t-2xl border-t border-green-400/40 bg-black/95 p-4 shadow-2xl md:inset-x-auto md:right-4 md:bottom-4 md:w-md md:rounded-2xl md:border'
     >
@@ -126,6 +147,7 @@ export const LeadDetailSheet = ({
           />
         </div>
         <button
+          ref={closeRef}
           type='button'
           onClick={onClose}
           aria-label='Close'

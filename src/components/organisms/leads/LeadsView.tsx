@@ -88,7 +88,7 @@ const LeadExplorer = ({
   // From the unfiltered list, so the sheet stays open after a status change
   // filters the lead out
   const selectedLead = leads?.find(({ id }) => id === selectedLeadId)
-  const closeSheet = useCallback(() => setSelectedLeadId(null), [])
+  const closeSheet = useCallback((): void => setSelectedLeadId(null), [])
 
   const toggleNearMe = (): void => {
     if (!nearMe) locate()
@@ -128,7 +128,10 @@ const LeadExplorer = ({
               Near me
             </button>
             {nearMe && locationStatus !== 'located' && (
-              <span role='status' className='font-mono text-xs text-green-300/60'>
+              <span
+                role='status'
+                className='font-mono text-xs text-green-300/60'
+              >
                 {LOCATION_MESSAGES[locationStatus]}
               </span>
             )}

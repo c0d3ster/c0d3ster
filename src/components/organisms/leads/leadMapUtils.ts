@@ -155,7 +155,7 @@ export const formatScore = (score: number | null | undefined): string =>
   // Floored, so a pitch at 80.6 never reads as 81 next to 'pitch under 81'
   score === null || score === undefined ? '-' : String(Math.floor(score))
 
-const hasCoordinates = (
+export const hasCoordinates = (
   lead: Lead
 ): lead is Lead & { latitude: number; longitude: number } =>
   typeof lead.latitude === 'number' && typeof lead.longitude === 'number'

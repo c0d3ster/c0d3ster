@@ -27,6 +27,8 @@ export const LeadStatusForm = <TStatus extends string>({
   const trimmed = note.trim()
 
   const save = async (nextStatus: TStatus): Promise<void> => {
+    // Nothing to send when the status is unchanged and there is no note
+    if (nextStatus === status && !trimmed) return
     if (await onSave(nextStatus, trimmed || null)) setNote('')
   }
 
