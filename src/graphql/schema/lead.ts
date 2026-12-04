@@ -10,9 +10,16 @@ import {
 
 import { ProjectFeature } from './project'
 
+// Matches the-modernizer's LEAD_KINDS. dead_site: the listed site doesn't load (DNS, connection,
+// TLS or an error status). parked_domain: the domain resolves to a parking or for-sale page.
+// social_page: the listed website is a social profile. unreachable: a bot check or rate limit
+// answered, so the site may be fine.
 export enum LeadKind {
   Scored = 'scored',
   Greenfield = 'greenfield',
+  DeadSite = 'dead_site',
+  ParkedDomain = 'parked_domain',
+  SocialPage = 'social_page',
   Unreachable = 'unreachable',
 }
 

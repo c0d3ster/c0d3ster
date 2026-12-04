@@ -71,7 +71,7 @@ Schema described only. Per CLAUDE.md: edit `src/models/**`, then `pnpm db:genera
 
 **Enums**
 
-- `lead_kind`: `scored`, `greenfield`, `unreachable`
+- `lead_kind`: `scored`, `greenfield`, `dead_site`, `parked_domain`, `social_page`, `unreachable`, matching the-modernizer's `LEAD_KINDS`. `dead_site`: the listed site doesn't load (DNS, connection, TLS or an error status). `parked_domain`: the domain resolves to a parking or for-sale page. `social_page`: the listed website is a social profile. `unreachable`: a bot check or rate limit answered, so the site may be fine. The lead's `notes` keep the detail.
 - `lead_status`: `new`, `visited`, `pitched`, `follow_up`, `request_sent`, `won`, `not_interested`, `do_not_contact`. `request_sent` means the lead was converted and the project request email went out; it becomes `won` when the owner signs up and claims the request.
 
 **`discovery_runs`**
