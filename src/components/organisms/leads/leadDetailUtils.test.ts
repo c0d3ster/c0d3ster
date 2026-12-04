@@ -43,15 +43,34 @@ describe('getLeadProblems', () => {
 
   it('puts notes before signals and words them plainly', () => {
     const lead = makeLead({
-      notes: 'no_ssl, missing_meta_description',
+      notes: 'no_ssl, no_og_tags',
       signals: { visual: 20 },
     })
 
     expect(getLeadProblems(lead)).toEqual([
       'No secure connection (browsers warn "Not secure")',
-      'Missing meta description',
+      'Poor link previews when shared',
       'Dated design',
     ])
+  })
+
+  it('drops diagnostic and unknown notes so signals keep their slots', () => {
+    const lead = makeLead({
+      notes: 'no_ssl, staleness_weight: 8, something_new',
+      signals: { visual: 20, seo: 30 },
+    })
+
+    expect(getLeadProblems(lead)).toEqual([
+      'No secure connection (browsers warn "Not secure")',
+      'Dated design',
+      'Hard to find on Google',
+    ])
+  })
+
+  it('words notes that carry a detail after a colon', () => {
+    const lead = makeLead({ notes: 'wp-theme: twentyfifteen', signals: null })
+
+    expect(getLeadProblems(lead)).toEqual(['Built on an outdated WordPress theme'])
   })
 
   it('leads with no website or a site that does not load', () => {
@@ -114,6 +133,12 @@ describe('sortLeadsByDistance', () => {
 describe('getCallHref', () => {
   it('builds a tel link from the phone digits', () => {
     expect(getCallHref(makeLead({ phone: '+1 (757) 555-0100' }))).toBe('tel:+17575550100')
+  })
+
+  it('drops the extension', () => {
+    expect(getCallHref(makeLead({ phone: '(757) 555-0100 ext. 12' }))).toBe('tel:7575550100')
+    expect(getCallHref(makeLead({ phone: '757-555-0100 x12' }))).toBe('tel:7575550100')
+    expect(getCallHref(makeLead({ phone: '757-555-0100,12' }))).toBe('tel:7575550100')
   })
 
   it('hides the call link for do not contact', () => {

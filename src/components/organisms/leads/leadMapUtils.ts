@@ -152,7 +152,7 @@ export const getStatusBadge = (status: LeadStatus): StatusBadge | null =>
 export const formatScore = (score: number | null | undefined): string =>
   score === null || score === undefined ? '-' : String(Math.round(score))
 
-const hasCoordinates = (
+export const hasCoordinates = (
   lead: Lead
 ): lead is Lead & { latitude: number; longitude: number } =>
   typeof lead.latitude === 'number' && typeof lead.longitude === 'number'
