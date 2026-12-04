@@ -4,6 +4,8 @@ import { LeadKind, LeadStatus } from '@/graphql/generated/graphql'
 
 import type { Lead } from './leadMapUtils'
 
+import { hasCoordinates } from './leadMapUtils'
+
 type LeadSignals = NonNullable<Lead['signals']>
 type SignalKey = Exclude<keyof LeadSignals, '__typename'>
 
@@ -22,16 +24,25 @@ const SIGNAL_PROBLEMS: Record<SignalKey, string> = {
   bestPractices: 'Outdated or insecure setup',
 }
 
-// Machine notes from the-modernizer, e.g. `no_ssl`
+// Machine notes from the-modernizer. Keys with no wording here (staleness_weight
+// and anything new) are skipped rather than shown raw
 const NOTE_PROBLEMS: Record<string, string> = {
   no_ssl: 'No secure connection (browsers warn "Not secure")',
+  no_viewport: 'Not built for phones',
+  old_jquery: 'Uses outdated scripts',
+  'wp-theme': 'Built on an outdated WordPress theme',
+  table_layout: 'Layout built with old-style tables',
+  no_og_tags: 'Poor link previews when shared',
+  ie_compatible: 'Built for Internet Explorer',
+  dead: 'Website does not load',
+  parked: 'Domain is parked with no real site',
+  blocked: 'Website blocked our check',
+  social: 'Only a social media page, no website',
 }
 
-const humanizeNote = (note: string): string => {
-  const known = NOTE_PROBLEMS[note.toLowerCase()]
-  if (known) return known
-  const words = note.replace(/_/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+const getNoteProblem = (note: string): string | null => {
+  const key = (note.split(':')[0] ?? '').trim().toLowerCase()
+  return NOTE_PROBLEMS[key] ?? null
 }
 
 const getKindProblems = (lead: Lead): string[] => {
@@ -45,7 +56,10 @@ const getNoteProblems = (notes: string | null | undefined): string[] =>
     .split(/[,;|\n]+/)
     .map((note) => note.trim())
     .filter(Boolean)
-    .map(humanizeNote)
+    .flatMap((note) => {
+      const problem = getNoteProblem(note)
+      return problem ? [problem] : []
+    })
 
 const getSignalProblems = (signals: Lead['signals']): string[] => {
   if (!signals) return []
@@ -80,11 +94,6 @@ export const getLeadProblems = (lead: Lead): string[] =>
     ]),
   ].slice(0, MAX_PROBLEMS)
 
-const hasCoordinates = (
-  lead: Lead
-): lead is Lead & { latitude: number; longitude: number } =>
-  typeof lead.latitude === 'number' && typeof lead.longitude === 'number'
-
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180
 
 // Haversine great-circle distance
@@ -102,7 +111,8 @@ export const getDistanceMiles = (from: GeoPoint, to: GeoPoint): number => {
 export const getLeadDistanceMiles = (
   lead: Lead,
   origin: GeoPoint
-): number | null => (hasCoordinates(lead) ? getDistanceMiles(origin, lead) : null)
+): number | null =>
+  hasCoordinates(lead) ? getDistanceMiles(origin, lead) : null
 
 // Nearest first; leads with no coordinates keep their order at the end
 export const sortLeadsByDistance = (
@@ -122,12 +132,18 @@ export const sortLeadsByDistance = (
 // null when the lead must not be called or has no number
 export const getCallHref = (lead: Lead): string | null => {
   if (lead.status === LeadStatus.DoNotContact) return null
-  const digits = (lead.phone ?? '').replace(/[^\d+]/g, '')
+  const phone = lead.phone ?? ''
+  const extension = phone.search(/ext|[x#,]/i)
+  const main = extension === -1 ? phone : phone.slice(0, extension)
+  const digits = main.replace(/[^\d+]/g, '')
   return digits ? `tel:${digits}` : null
 }
 
 // iPadOS reports a Mac user agent, so touch support tells them apart
-export const isAppleMobile = (userAgent: string, maxTouchPoints: number): boolean =>
+export const isAppleMobile = (
+  userAgent: string,
+  maxTouchPoints: number
+): boolean =>
   /iPad|iPhone|iPod/.test(userAgent) ||
   (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
 
