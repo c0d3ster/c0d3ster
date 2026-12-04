@@ -11,7 +11,7 @@ export type DiscoveryRun = GetDiscoveryRunsQuery['discoveryRuns'][number]
 // the-modernizer's PITCH_THRESHOLD, used only when no run is loaded
 export const DEFAULT_PITCH_THRESHOLD = 81
 
-type MarkerKind = 'pitch' | 'greenfield' | 'unreachable' | 'above'
+type MarkerKind = 'pitch' | 'greenfield' | 'unreachable' | 'above' | 'unscored'
 
 type MarkerStyle = {
   kind: MarkerKind
@@ -44,7 +44,7 @@ export type LeadFeatureCollection = {
   features: LeadFeature[]
 }
 
-type LeadBounds =[[number, number], [number, number]]
+type LeadBounds = [[number, number], [number, number]]
 
 export type LeadFilterState = {
   vertical: string | null
@@ -86,7 +86,7 @@ export const LEAD_KIND_LABELS: Record<LeadKind, string> = {
 const STATUS_BADGES: Partial<Record<LeadStatus, StatusBadge>> = {
   [LeadStatus.Visited]: { label: 'visited', color: '#38bdf8' },
   [LeadStatus.Won]: { label: 'won', color: '#a855f7' },
-  [LeadStatus.DoNotContact]: { label: 'do not contact', color: '#111827' },
+  [LeadStatus.DoNotContact]: { label: 'do not contact', color: '#ef4444' },
 }
 
 type Rgb = [number, number, number]
@@ -115,9 +115,8 @@ export const getMarkerKind = (lead: Lead, threshold: number): MarkerKind => {
     return lead.pitch ? 'pitch' : 'above'
   }
   const { score } = lead
-  return score !== null && score !== undefined && score < threshold
-    ? 'pitch'
-    : 'above'
+  if (score === null || score === undefined) return 'unscored'
+  return score < threshold ? 'pitch' : 'above'
 }
 
 export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
@@ -142,6 +141,9 @@ export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
   }
   if (kind === 'unreachable') {
     return { kind, color: '#f97316', radius: 8 }
+  }
+  if (kind === 'unscored') {
+    return { kind, color: '#e5e7eb', radius: 5 }
   }
   return { kind, color: '#9ca3af', radius: 4 }
 }
@@ -204,9 +206,16 @@ export const filterLeads = (
     ) {
       return false
     }
-    if (filters.notVisited && lead.status !== LeadStatus.New) return false
+    if (
+      filters.notVisited &&
+      filters.statuses.length === 0 &&
+      lead.status !== LeadStatus.New
+    )
+      return false
+    // An explicit score range overrides the above-threshold hiding
     if (
       !filters.showAboveThreshold &&
+      !hasScoreRange &&
       getMarkerKind(lead, threshold) === 'above'
     ) {
       return false
@@ -264,7 +273,7 @@ export const countActiveFilters = (filters: LeadFilterState): number =>
     filters.showAboveThreshold,
   ].filter(Boolean).length
 
-type SdfImage ={ width: number; height: number; data: Uint8Array }
+type SdfImage = { width: number; height: number; data: Uint8Array }
 
 // A diamond as a signed distance field, so MapLibre can tint it per lead
 // with icon-color. MapLibre reads the edge at alpha 192.

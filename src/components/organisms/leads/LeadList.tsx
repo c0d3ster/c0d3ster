@@ -16,7 +16,7 @@ type LeadListProps = {
 }
 
 const formatScore = (score: number | null | undefined): string =>
-  score === null || score === undefined ? '-' : String(Math.round(score))
+  score === null || score === undefined ? '-' : String(Math.floor(score))
 
 export const LeadList = ({
   leads,

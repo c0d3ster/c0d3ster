@@ -21,10 +21,11 @@ import { LeadRunSummary } from './LeadRunSummary'
 
 // MapLibre needs a browser (WebGL), so the map never renders on the server
 const LeadMap = dynamic(
-  async () => import('./LeadMap').then(({ LeadMap }) => LeadMap),
+  async (): Promise<(typeof import('./LeadMap'))['LeadMap']> =>
+    import('./LeadMap').then(({ LeadMap }) => LeadMap),
   {
     ssr: false,
-    loading: () => (
+    loading: (): React.ReactElement => (
       <div className='h-[60vh] min-h-80 w-full animate-pulse rounded-lg border border-green-400/20 bg-green-400/5' />
     ),
   }
@@ -107,12 +108,22 @@ export const LeadsView = (): React.ReactElement => {
   const { data, dataState, error } = useGetDiscoveryRuns()
   const [runId, setRunId] = useState<string | null>(null)
 
-  if (error) return <Message tone='error'>Could not load discovery runs.</Message>
+  const latestRunId =
+    dataState === 'complete' ? getLatestRun(data.discoveryRuns)?.id : undefined
+
+  // Pin the first resolved latest run so a refetch with a newer run can't
+  // change the selection and remount the explorer
+  if (runId === null && latestRunId) setRunId(latestRunId)
+
+  if (error)
+    return <Message tone='error'>Could not load discovery runs.</Message>
   if (dataState !== 'complete') return <Message>Loading runs...</Message>
 
   const runs = data.discoveryRuns
   const run = runs.find(({ id }) => id === runId) ?? getLatestRun(runs)
 
   // Keyed by run so filters and the map's fitted view reset per run
-  return <LeadExplorer key={run?.id} runs={runs} run={run} onRunChange={setRunId} />
+  return (
+    <LeadExplorer key={run?.id} runs={runs} run={run} onRunChange={setRunId} />
+  )
 }
