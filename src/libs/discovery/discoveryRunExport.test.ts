@@ -73,7 +73,7 @@ describe('discoveryRunExportSchema', () => {
 
   it.each(['dead_site', 'parked_domain', 'social_page', 'unreachable'])(
     'accepts a %s lead, as the-modernizer sends',
-    (kind) => {
+    (kind): void => {
       const [first] = payload.leads
       const leads = [{ ...first, kind }]
 
@@ -83,7 +83,7 @@ describe('discoveryRunExportSchema', () => {
     }
   )
 
-  it('rejects a lead kind the-modernizer does not send', () => {
+  it('rejects a lead kind the-modernizer does not send', (): void => {
     const [first] = payload.leads
     const leads = [{ ...first, kind: 'blocked' }]
 
