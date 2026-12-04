@@ -9,11 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LeadKind, LeadStatus } from '@/graphql/generated/graphql'
 
-import type {
-  DiscoveryRun,
-  Lead,
-  LeadFeatureCollection,
-} from './leadMapUtils'
+import type { DiscoveryRun, Lead, LeadFeatureCollection } from './leadMapUtils'
 
 import { LeadsView } from './LeadsView'
 
@@ -79,14 +75,24 @@ const makeRun = (overrides: Partial<DiscoveryRun>): DiscoveryRun => ({
 })
 
 const runs = [
-  makeRun({ id: 'run-old', ranAt: '2026-10-01T00:00:00.000Z', city: 'Norfolk' }),
+  makeRun({
+    id: 'run-old',
+    ranAt: '2026-10-01T00:00:00.000Z',
+    city: 'Norfolk',
+  }),
   makeRun({ id: 'run-new', ranAt: '2026-11-24T00:00:00.000Z' }),
 ]
 
 const leads = [
   makeLead({ id: 'b', name: 'Bravo Dental', score: 60, vertical: 'dentist' }),
   makeLead({ id: 'a', name: 'Alpha Plumbing', score: 20 }),
-  makeLead({ id: 'g', name: 'Gamma Roofing', kind: LeadKind.Greenfield, score: null, latitude: null }),
+  makeLead({
+    id: 'g',
+    name: 'Gamma Roofing',
+    kind: LeadKind.Greenfield,
+    score: null,
+    latitude: null,
+  }),
   makeLead({ id: 'x', name: 'Xray HVAC', score: 95 }),
 ]
 
@@ -119,7 +125,11 @@ describe('LeadsView', () => {
   it('lists leads by priority with above-threshold leads hidden', () => {
     render(<LeadsView />)
 
-    expect(listNames()).toEqual(['Alpha Plumbing', 'Bravo Dental', 'Gamma Roofing'])
+    expect(listNames()).toEqual([
+      'Alpha Plumbing',
+      'Bravo Dental',
+      'Gamma Roofing',
+    ])
   })
 
   it('maps only leads with coordinates', async () => {
@@ -131,11 +141,15 @@ describe('LeadsView', () => {
   it('applies filters to the list', () => {
     render(<LeadsView />)
 
-    fireEvent.change(screen.getByLabelText('Vertical'), { target: { value: 'dentist' } })
+    fireEvent.change(screen.getByLabelText('Vertical'), {
+      target: { value: 'dentist' },
+    })
 
     expect(listNames()).toEqual(['Bravo Dental'])
 
-    fireEvent.change(screen.getByLabelText('Vertical'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Vertical'), {
+      target: { value: '' },
+    })
     fireEvent.click(screen.getByLabelText('Show above-threshold leads'))
 
     expect(listNames()).toContain('Xray HVAC')
@@ -144,7 +158,9 @@ describe('LeadsView', () => {
   it('switches runs', () => {
     render(<LeadsView />)
 
-    fireEvent.change(screen.getByLabelText('Run'), { target: { value: 'run-old' } })
+    fireEvent.change(screen.getByLabelText('Run'), {
+      target: { value: 'run-old' },
+    })
 
     expect(mockUseGetLeads).toHaveBeenLastCalledWith({ runId: 'run-old' })
   })
@@ -154,21 +170,53 @@ describe('LeadsView', () => {
       data: {
         leads:
           runId === 'run-old'
-            ? [makeLead({ id: 'n', name: 'Norfolk Roofing', vertical: 'roofer' })]
+            ? [
+                makeLead({
+                  id: 'n',
+                  name: 'Norfolk Roofing',
+                  vertical: 'roofer',
+                }),
+              ]
             : leads,
       },
       dataState: 'complete',
     }))
     render(<LeadsView />)
 
-    fireEvent.change(screen.getByLabelText('Vertical'), { target: { value: 'dentist' } })
-    fireEvent.change(screen.getByLabelText('Run'), { target: { value: 'run-old' } })
+    fireEvent.change(screen.getByLabelText('Vertical'), {
+      target: { value: 'dentist' },
+    })
+    fireEvent.change(screen.getByLabelText('Run'), {
+      target: { value: 'run-old' },
+    })
 
     expect(listNames()).toEqual(['Norfolk Roofing'])
   })
 
+  it('keeps the resolved run when a refetch brings a newer one', () => {
+    const { rerender } = render(<LeadsView />)
+
+    fireEvent.click(screen.getByLabelText('Show above-threshold leads'))
+    mockUseGetDiscoveryRuns.mockReturnValue({
+      data: {
+        discoveryRuns: [
+          ...runs,
+          makeRun({ id: 'run-newest', ranAt: '2026-12-02T00:00:00.000Z' }),
+        ],
+      },
+      dataState: 'complete',
+    })
+    rerender(<LeadsView />)
+
+    expect(screen.getByLabelText('Run')).toHaveProperty('value', 'run-new')
+    expect(listNames()).toContain('Xray HVAC')
+  })
+
   it('shows an error when runs fail to load', () => {
-    mockUseGetDiscoveryRuns.mockReturnValue({ error: new Error('forbidden'), dataState: 'empty' })
+    mockUseGetDiscoveryRuns.mockReturnValue({
+      error: new Error('forbidden'),
+      dataState: 'empty',
+    })
     render(<LeadsView />)
 
     expect(screen.getByText('Could not load discovery runs.')).toBeTruthy()

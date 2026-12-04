@@ -57,19 +57,27 @@ const makeRun = (overrides: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
 
 describe('getMarkerKind', () => {
   it('maps greenfield and unreachable leads by kind', () => {
-    expect(getMarkerKind(makeLead({ kind: LeadKind.Greenfield }), THRESHOLD)).toBe('greenfield')
-    expect(getMarkerKind(makeLead({ kind: LeadKind.Unreachable }), THRESHOLD)).toBe('unreachable')
+    expect(
+      getMarkerKind(makeLead({ kind: LeadKind.Greenfield }), THRESHOLD)
+    ).toBe('greenfield')
+    expect(
+      getMarkerKind(makeLead({ kind: LeadKind.Unreachable }), THRESHOLD)
+    ).toBe('unreachable')
   })
 
   it('uses the pitch flag when the run set one', () => {
-    expect(getMarkerKind(makeLead({ score: 90, pitch: true }), THRESHOLD)).toBe('pitch')
-    expect(getMarkerKind(makeLead({ score: 10, pitch: false }), THRESHOLD)).toBe('above')
+    expect(getMarkerKind(makeLead({ score: 90, pitch: true }), THRESHOLD)).toBe(
+      'pitch'
+    )
+    expect(
+      getMarkerKind(makeLead({ score: 10, pitch: false }), THRESHOLD)
+    ).toBe('above')
   })
 
   it('falls back to score against the threshold', () => {
     expect(getMarkerKind(makeLead({ score: 80 }), THRESHOLD)).toBe('pitch')
     expect(getMarkerKind(makeLead({ score: 81 }), THRESHOLD)).toBe('above')
-    expect(getMarkerKind(makeLead({ score: null }), THRESHOLD)).toBe('above')
+    expect(getMarkerKind(makeLead({ score: null }), THRESHOLD)).toBe('unscored')
   })
 })
 
@@ -84,8 +92,14 @@ describe('getMarkerStyle', () => {
   })
 
   it('darkens and grows greenfield markers with more reviews', () => {
-    const few = getMarkerStyle(makeLead({ kind: LeadKind.Greenfield, reviewCount: 0 }), THRESHOLD)
-    const many = getMarkerStyle(makeLead({ kind: LeadKind.Greenfield, reviewCount: 5000 }), THRESHOLD)
+    const few = getMarkerStyle(
+      makeLead({ kind: LeadKind.Greenfield, reviewCount: 0 }),
+      THRESHOLD
+    )
+    const many = getMarkerStyle(
+      makeLead({ kind: LeadKind.Greenfield, reviewCount: 5000 }),
+      THRESHOLD
+    )
 
     expect(few.color).toBe('#86efac')
     expect(many.color).toBe('#166534')
@@ -93,7 +107,9 @@ describe('getMarkerStyle', () => {
   })
 
   it('draws unreachable leads orange at medium size and above-threshold leads small and gray', () => {
-    expect(getMarkerStyle(makeLead({ kind: LeadKind.Unreachable }), THRESHOLD)).toEqual({
+    expect(
+      getMarkerStyle(makeLead({ kind: LeadKind.Unreachable }), THRESHOLD)
+    ).toEqual({
       kind: 'unreachable',
       color: '#f97316',
       radius: 8,
@@ -110,7 +126,9 @@ describe('getStatusBadge', () => {
   it('badges visited, won and do not contact only', () => {
     expect(getStatusBadge(LeadStatus.Visited)?.label).toBe('visited')
     expect(getStatusBadge(LeadStatus.Won)?.label).toBe('won')
-    expect(getStatusBadge(LeadStatus.DoNotContact)?.label).toBe('do not contact')
+    expect(getStatusBadge(LeadStatus.DoNotContact)?.label).toBe(
+      'do not contact'
+    )
     expect(getStatusBadge(LeadStatus.New)).toBeNull()
     expect(getStatusBadge(LeadStatus.Pitched)).toBeNull()
   })
@@ -167,43 +185,125 @@ describe('filterLeads', () => {
   const leads = [
     makeLead({ id: 'pitch', score: 30 }),
     makeLead({ id: 'above', score: 90 }),
-    makeLead({ id: 'green', kind: LeadKind.Greenfield, score: null, vertical: 'dentist' }),
+    makeLead({
+      id: 'green',
+      kind: LeadKind.Greenfield,
+      score: null,
+      vertical: 'dentist',
+    }),
     makeLead({ id: 'visited', score: 50, status: LeadStatus.Visited }),
   ]
   const ids = (result: Lead[]): string[] => result.map(({ id }) => id)
 
   it('hides above-threshold leads by default', () => {
-    expect(ids(filterLeads(leads, DEFAULT_LEAD_FILTERS, THRESHOLD))).toEqual(['pitch', 'green', 'visited'])
+    expect(ids(filterLeads(leads, DEFAULT_LEAD_FILTERS, THRESHOLD))).toEqual([
+      'pitch',
+      'green',
+      'visited',
+    ])
   })
 
   it('shows above-threshold leads behind the toggle', () => {
     expect(
-      ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, showAboveThreshold: true }, THRESHOLD))
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, showAboveThreshold: true },
+          THRESHOLD
+        )
+      )
     ).toContain('above')
   })
 
   it('filters by vertical and kind', () => {
-    expect(ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, vertical: 'dentist' }, THRESHOLD))).toEqual(['green'])
     expect(
-      ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, kind: LeadKind.Scored }, THRESHOLD))
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, vertical: 'dentist' },
+          THRESHOLD
+        )
+      )
+    ).toEqual(['green'])
+    expect(
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, kind: LeadKind.Scored },
+          THRESHOLD
+        )
+      )
     ).toEqual(['pitch', 'visited'])
   })
 
   it('matches a score range only against scored leads', () => {
     expect(
-      ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, scoreMin: 40, scoreMax: 60 }, THRESHOLD))
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, scoreMin: 40, scoreMax: 60 },
+          THRESHOLD
+        )
+      )
     ).toEqual(['visited'])
-    expect(ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, scoreMax: 30 }, THRESHOLD))).toEqual(['pitch'])
+    expect(
+      ids(
+        filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, scoreMax: 30 }, THRESHOLD)
+      )
+    ).toEqual(['pitch'])
+  })
+
+  it('shows unscored scored-kind leads by default', () => {
+    const unscored = [makeLead({ id: 'unscored', score: null, pitch: null })]
+
+    expect(ids(filterLeads(unscored, DEFAULT_LEAD_FILTERS, THRESHOLD))).toEqual(
+      ['unscored']
+    )
+  })
+
+  it('lets an explicit score range override above-threshold hiding', () => {
+    expect(
+      ids(
+        filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, scoreMin: 85 }, THRESHOLD)
+      )
+    ).toEqual(['above'])
+  })
+
+  it('ignores not visited when statuses are chosen', () => {
+    expect(
+      ids(
+        filterLeads(
+          leads,
+          {
+            ...DEFAULT_LEAD_FILTERS,
+            notVisited: true,
+            statuses: [LeadStatus.Visited],
+          },
+          THRESHOLD
+        )
+      )
+    ).toEqual(['visited'])
   })
 
   it('filters by status and not visited yet', () => {
     expect(
-      ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, statuses: [LeadStatus.Visited] }, THRESHOLD))
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, statuses: [LeadStatus.Visited] },
+          THRESHOLD
+        )
+      )
     ).toEqual(['visited'])
-    expect(ids(filterLeads(leads, { ...DEFAULT_LEAD_FILTERS, notVisited: true }, THRESHOLD))).toEqual([
-      'pitch',
-      'green',
-    ])
+    expect(
+      ids(
+        filterLeads(
+          leads,
+          { ...DEFAULT_LEAD_FILTERS, notVisited: true },
+          THRESHOLD
+        )
+      )
+    ).toEqual(['pitch', 'green'])
   })
 })
 
@@ -227,7 +327,10 @@ describe('sortLeadsByPriority', () => {
   })
 
   it('does not mutate its input', () => {
-    const leads = [makeLead({ id: 'b', score: 2 }), makeLead({ id: 'a', score: 1 })]
+    const leads = [
+      makeLead({ id: 'b', score: 2 }),
+      makeLead({ id: 'a', score: 1 }),
+    ]
     sortLeadsByPriority(leads)
 
     expect(leads[0]?.id).toBe('b')
@@ -264,7 +367,12 @@ describe('countActiveFilters', () => {
   it('counts each active filter once', () => {
     expect(countActiveFilters(DEFAULT_LEAD_FILTERS)).toBe(0)
     expect(
-      countActiveFilters({ ...DEFAULT_LEAD_FILTERS, scoreMin: 1, scoreMax: 50, notVisited: true })
+      countActiveFilters({
+        ...DEFAULT_LEAD_FILTERS,
+        scoreMin: 1,
+        scoreMax: 50,
+        notVisited: true,
+      })
     ).toBe(2)
   })
 })
@@ -273,7 +381,8 @@ describe('createDiamondImage', () => {
   it('is opaque at the center and transparent in the corners', () => {
     const size = 32
     const { width, height, data } = createDiamondImage(size)
-    const alphaAt = (x: number, y: number): number | undefined => data[(y * size + x) * 4 + 3]
+    const alphaAt = (x: number, y: number): number | undefined =>
+      data[(y * size + x) * 4 + 3]
 
     expect([width, height, data.length]).toEqual([size, size, size * size * 4])
     expect(alphaAt(16, 16)).toBeGreaterThan(192)

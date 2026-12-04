@@ -73,7 +73,7 @@ const circleLayer: LayerProps = {
   filter: [
     'all',
     NOT_CLUSTER,
-    ['in', ['get', 'markerKind'], ['literal', ['pitch', 'above']]],
+    ['in', ['get', 'markerKind'], ['literal', ['pitch', 'above', 'unscored']]],
   ],
   paint: {
     'circle-color': ['get', 'color'],
@@ -184,7 +184,11 @@ export const LeadMap = ({
       if (typeof clusterId === 'number') {
         const source = mapRef.current?.getSource<GeoJSONSource>(SOURCE_ID)
         if (!source || feature.geometry.type !== 'Point') return
-        const zoom = await source.getClusterExpansionZoom(clusterId)
+        // A stale cluster id rejects once the data has changed
+        const zoom = await source
+          .getClusterExpansionZoom(clusterId)
+          .catch(() => null)
+        if (zoom === null) return
         const [longitude = 0, latitude = 0] = feature.geometry.coordinates
         mapRef.current?.easeTo({ center: [longitude, latitude], zoom })
         return
