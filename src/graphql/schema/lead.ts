@@ -190,9 +190,26 @@ export class DiscoveryRun {
   @Field(() => Int)
   pitchCount!: number
 
+  // Composites from pitchThreshold up to this are maybes
+  @Field(() => Int)
+  maybeThreshold!: number
+
+  @Field(() => Int)
+  maybeCount!: number
+
   @Field(() => Int)
   greenfieldCount!: number
 
+  @Field(() => Int)
+  deadSiteCount!: number
+
+  @Field(() => Int)
+  parkedDomainCount!: number
+
+  @Field(() => Int)
+  socialPageCount!: number
+
+  // Blocked by a bot check, so the site may be fine
   @Field(() => Int)
   unreachableCount!: number
 

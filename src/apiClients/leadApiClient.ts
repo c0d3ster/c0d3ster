@@ -63,7 +63,12 @@ export const GET_DISCOVERY_RUNS = gql`
       pitchThreshold
       leadCount
       pitchCount
+      maybeThreshold
+      maybeCount
       greenfieldCount
+      deadSiteCount
+      parkedDomainCount
+      socialPageCount
       unreachableCount
       foundCount
       truncatedQueries

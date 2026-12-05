@@ -11,8 +11,12 @@ export const LeadRunSummary = ({
     { label: 'found', value: run.foundCount },
     { label: 'leads', value: run.leadCount },
     { label: 'pitch', value: run.pitchCount },
+    { label: 'maybe', value: run.maybeCount },
     { label: 'greenfield', value: run.greenfieldCount },
-    { label: 'unreachable', value: run.unreachableCount },
+    { label: 'dead site', value: run.deadSiteCount },
+    { label: 'parked', value: run.parkedDomainCount },
+    { label: 'social page', value: run.socialPageCount },
+    { label: 'blocked', value: run.unreachableCount },
   ]
 
   return (
@@ -37,7 +41,7 @@ export const LeadRunSummary = ({
         </div>
       </dl>
       <p className='mt-2 text-xs text-green-300/60'>
-        Pitch threshold: score under {run.pitchThreshold}
+        Pitch threshold: score under {run.pitchThreshold}. Maybe: {run.pitchThreshold} up to {run.maybeThreshold}
       </p>
       {run.truncatedQueries.length === 0 ? (
         <p className='mt-1 text-xs text-green-300/60'>
