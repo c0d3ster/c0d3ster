@@ -47,7 +47,12 @@ const makeRun = (overrides: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
   pitchThreshold: 81,
   leadCount: 10,
   pitchCount: 4,
+  maybeThreshold: 86,
+  maybeCount: 0,
   greenfieldCount: 3,
+  deadSiteCount: 0,
+  parkedDomainCount: 0,
+  socialPageCount: 0,
   unreachableCount: 1,
   foundCount: 60,
   truncatedQueries: [],
@@ -115,7 +120,7 @@ describe('getMarkerStyle', () => {
     expect(many.radius).toBeGreaterThan(few.radius)
   })
 
-  it('draws leads that need a site as blue, darker and bigger with more reviews', () => {
+  it('draws leads that need a site as blue, darker and bigger with more reviews', (): void => {
     const few = getMarkerStyle(
       makeLead({ kind: LeadKind.ParkedDomain, reviewCount: 0 }),
       THRESHOLD

@@ -71,6 +71,11 @@ export const discoveryRuns = pgTable(
     pitchCount: integer('pitch_count').notNull().default(0),
     maybeCount: integer('maybe_count').notNull().default(0),
     greenfieldCount: integer('greenfield_count').notNull().default(0),
+    // Leads whose listed site needs replacing, by kind
+    deadSiteCount: integer('dead_site_count').notNull().default(0),
+    parkedDomainCount: integer('parked_domain_count').notNull().default(0),
+    socialPageCount: integer('social_page_count').notNull().default(0),
+    // Unreachable-kind leads only: a bot check answered, so the site may be fine
     unreachableCount: integer('unreachable_count').notNull().default(0),
     foundCount: integer('found_count').notNull().default(0),
     filteredCount: integer('filtered_count').notNull().default(0),

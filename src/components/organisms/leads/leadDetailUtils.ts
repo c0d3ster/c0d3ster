@@ -50,10 +50,18 @@ const KIND_PROBLEMS: Partial<Record<LeadKind, string>> = {
   [LeadKind.DeadSite]: NOTE_PROBLEMS.dead,
   [LeadKind.ParkedDomain]: NOTE_PROBLEMS.parked,
   [LeadKind.SocialPage]: NOTE_PROBLEMS.social,
-  [LeadKind.Unreachable]: NOTE_PROBLEMS.blocked,
 }
 
+// Unreachable rows from older run files carry no reason, so only say a bot check
+// answered when the note says so (the note's own wording covers that case)
+const UNREACHABLE_UNKNOWN = 'Could not check the website'
+
 const getKindProblems = (lead: Lead): string[] => {
+  if (lead.kind === LeadKind.Unreachable) {
+    return getNoteProblem(lead.notes ?? '') === NOTE_PROBLEMS.blocked
+      ? []
+      : [UNREACHABLE_UNKNOWN]
+  }
   const problem = lead.kind ? KIND_PROBLEMS[lead.kind] : undefined
   return problem ? [problem] : []
 }

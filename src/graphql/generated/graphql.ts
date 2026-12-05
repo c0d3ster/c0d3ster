@@ -84,17 +84,22 @@ export type DiscoveryRun = {
   readonly city?: Maybe<Scalars['String']['output']>;
   readonly costUsd?: Maybe<Scalars['Float']['output']>;
   readonly createdAt: Scalars['String']['output'];
+  readonly deadSiteCount: Scalars['Int']['output'];
   readonly externalRunId: Scalars['String']['output'];
   readonly filteredCount: Scalars['Int']['output'];
   readonly foundCount: Scalars['Int']['output'];
   readonly greenfieldCount: Scalars['Int']['output'];
   readonly id: Scalars['ID']['output'];
   readonly leadCount: Scalars['Int']['output'];
+  readonly maybeCount: Scalars['Int']['output'];
+  readonly maybeThreshold: Scalars['Int']['output'];
+  readonly parkedDomainCount: Scalars['Int']['output'];
   readonly pitchCount: Scalars['Int']['output'];
   readonly pitchThreshold: Scalars['Int']['output'];
   readonly ranAt: Scalars['String']['output'];
   readonly schemaVersion: Scalars['Int']['output'];
   readonly skippedKnownCount: Scalars['Int']['output'];
+  readonly socialPageCount: Scalars['Int']['output'];
   readonly state?: Maybe<Scalars['String']['output']>;
   readonly truncatedQueries: ReadonlyArray<Scalars['String']['output']>;
   readonly unreachableCount: Scalars['Int']['output'];
@@ -1036,7 +1041,7 @@ export type GetLeadsQuery = { readonly __typename?: 'Query', readonly leads: Rea
 export type GetDiscoveryRunsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type GetDiscoveryRunsQuery = { readonly __typename?: 'Query', readonly discoveryRuns: ReadonlyArray<{ readonly __typename?: 'DiscoveryRun', readonly id: string, readonly externalRunId: string, readonly city?: string | null, readonly state?: string | null, readonly ranAt: string, readonly pitchThreshold: number, readonly leadCount: number, readonly pitchCount: number, readonly greenfieldCount: number, readonly unreachableCount: number, readonly foundCount: number, readonly truncatedQueries: ReadonlyArray<string>, readonly costUsd?: number | null }> };
+export type GetDiscoveryRunsQuery = { readonly __typename?: 'Query', readonly discoveryRuns: ReadonlyArray<{ readonly __typename?: 'DiscoveryRun', readonly id: string, readonly externalRunId: string, readonly city?: string | null, readonly state?: string | null, readonly ranAt: string, readonly pitchThreshold: number, readonly leadCount: number, readonly pitchCount: number, readonly maybeThreshold: number, readonly maybeCount: number, readonly greenfieldCount: number, readonly deadSiteCount: number, readonly parkedDomainCount: number, readonly socialPageCount: number, readonly unreachableCount: number, readonly foundCount: number, readonly truncatedQueries: ReadonlyArray<string>, readonly costUsd?: number | null }> };
 
 export type SetLeadStatusMutationVariables = Exact<{
   leadId: Scalars['ID']['input'];
@@ -2167,7 +2172,12 @@ export const GetDiscoveryRunsDocument = gql`
     pitchThreshold
     leadCount
     pitchCount
+    maybeThreshold
+    maybeCount
     greenfieldCount
+    deadSiteCount
+    parkedDomainCount
+    socialPageCount
     unreachableCount
     foundCount
     truncatedQueries

@@ -284,6 +284,8 @@ export class LeadService {
     pushedBy: string | null
   ): Promise<IngestRunResult> {
     const runLeads = uniqueByPlaceId(payload.leads)
+    const countKind = (kind: LeadKind): number =>
+      runLeads.filter((lead) => lead.kind === kind).length
 
     const result = await db.transaction(async (tx) => {
       const [run] = await tx
@@ -300,14 +302,13 @@ export class LeadService {
           leadCount: runLeads.length,
           pitchCount: payload.coverage.pitchCount,
           maybeCount: payload.coverage.maybeCount,
-          greenfieldCount: runLeads.filter(
-            ({ kind }) => kind === LeadKind.Greenfield
-          ).length,
-          // Counted from the leads like greenfieldCount: the payload's unreachableCount also
-          // sums dead sites, parked domains and social pages, which are leads of their own kinds
-          unreachableCount: runLeads.filter(
-            ({ kind }) => kind === LeadKind.Unreachable
-          ).length,
+          // Each kind is counted from the run's leads. The payload's unreachableCount sums dead
+          // sites, parked domains, social pages and blocked sites, which are kinds of their own
+          greenfieldCount: countKind(LeadKind.Greenfield),
+          deadSiteCount: countKind(LeadKind.DeadSite),
+          parkedDomainCount: countKind(LeadKind.ParkedDomain),
+          socialPageCount: countKind(LeadKind.SocialPage),
+          unreachableCount: countKind(LeadKind.Unreachable),
           foundCount: payload.coverage.foundCount,
           filteredCount: payload.coverage.filteredCount,
           skippedKnownCount: payload.coverage.skippedKnownCount,

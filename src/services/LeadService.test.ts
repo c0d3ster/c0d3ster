@@ -225,7 +225,7 @@ describe('LeadService.ingestRun', () => {
     )
   })
 
-  it('counts greenfield and unreachable runs from the leads by kind', async () => {
+  it('counts each kind on the run from its leads', async (): Promise<void> => {
     await service.ingestRun(
       runExport('vb-kinds', [
         lead('S'),
@@ -241,6 +241,9 @@ describe('LeadService.ingestRun', () => {
     expect(fake.runs.get('vb-kinds')).toMatchObject({
       leadCount: 6,
       greenfieldCount: 1,
+      deadSiteCount: 1,
+      parkedDomainCount: 1,
+      socialPageCount: 1,
       unreachableCount: 1,
     })
     expect(fake.leadRows.get('P')).toMatchObject({

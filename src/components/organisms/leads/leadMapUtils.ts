@@ -84,6 +84,16 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.DoNotContact]: 'do not contact',
 }
 
+// Display order: scored first, then the kinds that need a site, then blocked
+export const LEAD_KIND_ORDER: LeadKind[] = [
+  LeadKind.Scored,
+  LeadKind.Greenfield,
+  LeadKind.DeadSite,
+  LeadKind.ParkedDomain,
+  LeadKind.SocialPage,
+  LeadKind.Unreachable,
+]
+
 export const LEAD_KIND_LABELS: Record<LeadKind, string> = {
   [LeadKind.Scored]: 'scored',
   [LeadKind.Greenfield]: 'greenfield',

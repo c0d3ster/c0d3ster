@@ -78,12 +78,15 @@ describe('getLeadProblems', () => {
     expect(getLeadProblems(makeLead({ kind: LeadKind.DeadSite }))).toEqual(['Website does not load'])
   })
 
-  it('names the kind of missing site once, even when the run note says the same', () => {
+  it('names the kind of missing site once, even when the run note says the same', (): void => {
     expect(getLeadProblems(makeLead({ kind: LeadKind.ParkedDomain, notes: 'parked: parked domain lander' }))).toEqual([
       'Domain is parked with no real site',
     ])
     expect(getLeadProblems(makeLead({ kind: LeadKind.SocialPage }))).toEqual(['Only a social media page, no website'])
-    expect(getLeadProblems(makeLead({ kind: LeadKind.Unreachable }))).toEqual(['Website blocked our check'])
+    expect(getLeadProblems(makeLead({ kind: LeadKind.Unreachable, notes: 'blocked: HTTP 403' }))).toEqual([
+      'Website blocked our check',
+    ])
+    expect(getLeadProblems(makeLead({ kind: LeadKind.Unreachable, notes: '' }))).toEqual(['Could not check the website'])
   })
 
   it('merges signals with the same wording and skips healthy ones', () => {
