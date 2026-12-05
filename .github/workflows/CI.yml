@@ -121,9 +121,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
 
       # Unit tests run in jsdom and never launch a browser, so they run directly on
-      # the runner: no Playwright image to keep in sync with package.json.
+      # the runner: no Playwright image to keep in sync with package.json. No `--`
+      # before the flags: with it, vitest ignores --project and also starts the
+      # browser-based ui project, which needs browsers this job doesn't install.
       - name: Run unit tests
-        run: pnpm test -- --run --project=unit --coverage
+        run: pnpm test --project=unit --coverage
         env:
           # Required Clerk variables
           # tests/setup.ts mocks @/libs/Env, pg, drizzle-orm, and @/libs/DB outright,
@@ -208,6 +210,10 @@ jobs:
       - name: Install Playwright system dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium firefox
+
+      # The vitest ui project (src/hooks tests) runs in real Chromium, installed above
+      - name: Run browser unit tests
+        run: pnpm test --project=ui
 
       - name: Run E2E tests
         run: pnpm test:e2e
