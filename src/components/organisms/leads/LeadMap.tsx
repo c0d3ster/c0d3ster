@@ -98,12 +98,17 @@ const ringLayer: LayerProps = {
   },
 }
 
-// Greenfield leads: tinted diamond, sized by review count
+// Leads that need a site: a diamond sized by review count, green for greenfield
+// and blue for a dead site, parked domain or social page
 const diamondLayer: LayerProps = {
   id: 'lead-diamonds',
   type: 'symbol',
   source: SOURCE_ID,
-  filter: ['all', NOT_CLUSTER, ['==', ['get', 'markerKind'], 'greenfield']],
+  filter: [
+    'all',
+    NOT_CLUSTER,
+    ['in', ['get', 'markerKind'], ['literal', ['greenfield', 'no_site']]],
+  ],
   layout: {
     'icon-image': DIAMOND_IMAGE,
     'icon-size': ['/', ['get', 'radius'], DIAMOND_HALF_WIDTH],

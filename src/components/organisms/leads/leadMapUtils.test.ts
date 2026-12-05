@@ -56,6 +56,15 @@ const makeRun = (overrides: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
 })
 
 describe('getMarkerKind', () => {
+  it.each([LeadKind.DeadSite, LeadKind.ParkedDomain, LeadKind.SocialPage])(
+    'shows a %s lead as needing a site, even with a score',
+    (kind): void => {
+      expect(
+        getMarkerKind(makeLead({ kind, score: 95, pitch: false }), THRESHOLD)
+      ).toBe('no_site')
+    }
+  )
+
   it('maps greenfield and unreachable leads by kind', () => {
     expect(
       getMarkerKind(makeLead({ kind: LeadKind.Greenfield }), THRESHOLD)
@@ -103,6 +112,21 @@ describe('getMarkerStyle', () => {
 
     expect(few.color).toBe('#86efac')
     expect(many.color).toBe('#166534')
+    expect(many.radius).toBeGreaterThan(few.radius)
+  })
+
+  it('draws leads that need a site as blue, darker and bigger with more reviews', () => {
+    const few = getMarkerStyle(
+      makeLead({ kind: LeadKind.ParkedDomain, reviewCount: 0 }),
+      THRESHOLD
+    )
+    const many = getMarkerStyle(
+      makeLead({ kind: LeadKind.DeadSite, reviewCount: 5000 }),
+      THRESHOLD
+    )
+
+    expect(few).toMatchObject({ kind: 'no_site', color: '#93c5fd' })
+    expect(many).toMatchObject({ kind: 'no_site', color: '#1e3a8a' })
     expect(many.radius).toBeGreaterThan(few.radius)
   })
 

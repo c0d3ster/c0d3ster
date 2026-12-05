@@ -45,10 +45,17 @@ const getNoteProblem = (note: string): string | null => {
   return NOTE_PROBLEMS[key] ?? null
 }
 
+const KIND_PROBLEMS: Partial<Record<LeadKind, string>> = {
+  [LeadKind.Greenfield]: 'No website',
+  [LeadKind.DeadSite]: NOTE_PROBLEMS.dead,
+  [LeadKind.ParkedDomain]: NOTE_PROBLEMS.parked,
+  [LeadKind.SocialPage]: NOTE_PROBLEMS.social,
+  [LeadKind.Unreachable]: NOTE_PROBLEMS.blocked,
+}
+
 const getKindProblems = (lead: Lead): string[] => {
-  if (lead.kind === LeadKind.Greenfield) return ['No website']
-  if (lead.kind === LeadKind.Unreachable) return ['Website does not load']
-  return []
+  const problem = lead.kind ? KIND_PROBLEMS[lead.kind] : undefined
+  return problem ? [problem] : []
 }
 
 const getNoteProblems = (notes: string | null | undefined): string[] =>

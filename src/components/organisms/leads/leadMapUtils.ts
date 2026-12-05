@@ -11,7 +11,14 @@ export type DiscoveryRun = GetDiscoveryRunsQuery['discoveryRuns'][number]
 // the-modernizer's PITCH_THRESHOLD, used only when no run is loaded
 export const DEFAULT_PITCH_THRESHOLD = 81
 
-type MarkerKind = 'pitch' | 'greenfield' | 'unreachable' | 'above' | 'unscored'
+// no_site: a dead site, parked domain or social page; like greenfield, the business needs a site
+type MarkerKind =
+  | 'pitch'
+  | 'greenfield'
+  | 'no_site'
+  | 'unreachable'
+  | 'above'
+  | 'unscored'
 
 type MarkerStyle = {
   kind: MarkerKind
@@ -80,6 +87,9 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
 export const LEAD_KIND_LABELS: Record<LeadKind, string> = {
   [LeadKind.Scored]: 'scored',
   [LeadKind.Greenfield]: 'greenfield',
+  [LeadKind.DeadSite]: 'dead site',
+  [LeadKind.ParkedDomain]: 'parked domain',
+  [LeadKind.SocialPage]: 'social page',
   [LeadKind.Unreachable]: 'unreachable',
 }
 
@@ -95,6 +105,8 @@ const PITCH_WORST: Rgb = [153, 27, 27] // deep red at score 0
 const PITCH_BEST: Rgb = [250, 204, 21] // yellow at score 80
 const GREENFIELD_FEW: Rgb = [134, 239, 172] // light green, few reviews
 const GREENFIELD_MANY: Rgb = [22, 101, 52] // dark green, many reviews
+const NO_SITE_FEW: Rgb = [147, 197, 253] // light blue, few reviews
+const NO_SITE_MANY: Rgb = [30, 58, 138] // dark blue, many reviews
 const PITCH_COLOR_TOP_SCORE = 80
 const GREENFIELD_MAX_REVIEWS_LOG = 3 // 1,000 reviews reads as maximum
 
@@ -110,6 +122,12 @@ const mixRgb = (from: Rgb, to: Rgb, t: number): string => {
 
 export const getMarkerKind = (lead: Lead, threshold: number): MarkerKind => {
   if (lead.kind === LeadKind.Greenfield) return 'greenfield'
+  if (
+    lead.kind === LeadKind.DeadSite ||
+    lead.kind === LeadKind.ParkedDomain ||
+    lead.kind === LeadKind.SocialPage
+  )
+    return 'no_site'
   if (lead.kind === LeadKind.Unreachable) return 'unreachable'
   if (lead.pitch !== null && lead.pitch !== undefined) {
     return lead.pitch ? 'pitch' : 'above'
@@ -130,14 +148,14 @@ export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
       radius: 6 + (1 - t) * 8,
     }
   }
-  if (kind === 'greenfield') {
+  if (kind === 'greenfield' || kind === 'no_site') {
     const reviewsLog = Math.log10(Math.max(lead.reviewCount, 0) + 1)
     const t = clamp(reviewsLog / GREENFIELD_MAX_REVIEWS_LOG, 0, 1)
-    return {
-      kind,
-      color: mixRgb(GREENFIELD_FEW, GREENFIELD_MANY, t),
-      radius: 6 + t * 8,
-    }
+    const [few, many] =
+      kind === 'greenfield'
+        ? [GREENFIELD_FEW, GREENFIELD_MANY]
+        : [NO_SITE_FEW, NO_SITE_MANY]
+    return { kind, color: mixRgb(few, many, t), radius: 6 + t * 8 }
   }
   if (kind === 'unreachable') {
     return { kind, color: '#f97316', radius: 8 }

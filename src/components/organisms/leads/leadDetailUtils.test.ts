@@ -75,7 +75,15 @@ describe('getLeadProblems', () => {
 
   it('leads with no website or a site that does not load', () => {
     expect(getLeadProblems(makeLead({ kind: LeadKind.Greenfield, signals: null }))).toEqual(['No website'])
-    expect(getLeadProblems(makeLead({ kind: LeadKind.Unreachable }))).toEqual(['Website does not load'])
+    expect(getLeadProblems(makeLead({ kind: LeadKind.DeadSite }))).toEqual(['Website does not load'])
+  })
+
+  it('names the kind of missing site once, even when the run note says the same', () => {
+    expect(getLeadProblems(makeLead({ kind: LeadKind.ParkedDomain, notes: 'parked: parked domain lander' }))).toEqual([
+      'Domain is parked with no real site',
+    ])
+    expect(getLeadProblems(makeLead({ kind: LeadKind.SocialPage }))).toEqual(['Only a social media page, no website'])
+    expect(getLeadProblems(makeLead({ kind: LeadKind.Unreachable }))).toEqual(['Website blocked our check'])
   })
 
   it('merges signals with the same wording and skips healthy ones', () => {

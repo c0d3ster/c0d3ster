@@ -156,7 +156,8 @@ Places Text Search returns no total count, so "how many exist" can't be known ex
 |---|---|---|---|
 | Pitch (score < threshold) | filled circle | yellow at 80 to deep red at 0 | grows as score drops |
 | Greenfield | diamond | green, darker with more reviews | grows with reviews |
-| Unreachable | hollow ring | orange | medium |
+| Dead site, parked domain, social page | diamond | blue, darker with more reviews | grows with reviews |
+| Unreachable (blocked by a bot check) | hollow ring | orange | medium |
 | Above threshold | small dot | faded gray, hidden by default | small |
 
   A status badge (visited, won, do not contact) sits on the marker.
