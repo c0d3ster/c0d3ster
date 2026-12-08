@@ -8,6 +8,7 @@ import type {
 } from 'react-map-gl/maplibre'
 
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { setWorkerUrl } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Layer,
@@ -25,6 +26,13 @@ import {
   getLeadBounds,
   toLeadFeatureCollection,
 } from './leadMapUtils'
+
+// maplibre-gl finds its worker next to itself via import.meta.url, but webpack
+// bakes that in as a file:// path, so the worker URL comes out empty and the
+// map never loads. Point it at the copy webpack emits as an asset instead.
+setWorkerUrl(
+  new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href
+)
 
 const SOURCE_ID = 'leads'
 const DIAMOND_IMAGE = 'lead-diamond'
