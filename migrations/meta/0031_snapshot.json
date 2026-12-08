@@ -1,5 +1,5 @@
 {
-  "id": "fbfdc7e6-9cdd-4883-a530-d66eaf5e543f",
+  "id": "0e369016-8d01-48bd-8797-e9c0794fa381",
   "prevId": "29f4f7f0-9c68-4214-972c-27ca02d03142",
   "version": "7",
   "dialect": "postgresql",
@@ -2246,7 +2246,8 @@
         "won",
         "not_interested",
         "do_not_contact",
-        "invalid"
+        "invalid",
+        "pass"
       ]
     },
     "public.project_priority": {

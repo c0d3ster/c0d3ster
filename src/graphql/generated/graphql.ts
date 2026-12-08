@@ -321,6 +321,7 @@ export enum LeadStatus {
   Invalid = 'Invalid',
   New = 'New',
   NotInterested = 'NotInterested',
+  Pass = 'Pass',
   Pitched = 'Pitched',
   RequestSent = 'RequestSent',
   Visited = 'Visited',

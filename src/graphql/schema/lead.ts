@@ -36,6 +36,8 @@ export enum LeadStatus {
   DoNotContact = 'do_not_contact',
   // Closed, a duplicate, or part of another business: not a real prospect
   Invalid = 'invalid',
+  // A real business the admin judged not worth pitching
+  Pass = 'pass',
 }
 
 // What happened when a follow up was sent to Google Calendar

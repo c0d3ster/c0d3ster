@@ -235,15 +235,26 @@ describe('filterLeads', () => {
     ])
   })
 
-  it('hides invalid leads unless the invalid status is picked', () => {
+  it('hides invalid and passed leads unless their status is picked', () => {
     const withInvalid = [
       ...leads,
       makeLead({ id: 'closed', score: 20, status: LeadStatus.Invalid }),
+      makeLead({ id: 'passed', score: 25, status: LeadStatus.Pass }),
     ]
 
+    const shown = ids(filterLeads(withInvalid, DEFAULT_LEAD_FILTERS, THRESHOLD))
+
+    expect(shown).not.toContain('closed')
+    expect(shown).not.toContain('passed')
     expect(
-      ids(filterLeads(withInvalid, DEFAULT_LEAD_FILTERS, THRESHOLD))
-    ).not.toContain('closed')
+      ids(
+        filterLeads(
+          withInvalid,
+          { ...DEFAULT_LEAD_FILTERS, statuses: [LeadStatus.Pass] },
+          THRESHOLD
+        )
+      )
+    ).toEqual(['passed'])
     expect(
       ids(
         filterLeads(
