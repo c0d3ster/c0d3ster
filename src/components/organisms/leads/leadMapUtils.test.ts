@@ -115,8 +115,8 @@ describe('getMarkerStyle', () => {
       THRESHOLD
     )
 
-    expect(few.color).toBe('#86efac')
-    expect(many.color).toBe('#166534')
+    expect(few.color).toBe('#bbf7d0')
+    expect(many.color).toBe('#22c55e')
     expect(many.radius).toBeGreaterThan(few.radius)
   })
 

@@ -1,6 +1,10 @@
 'use client'
 
-import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl'
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  StyleSpecification,
+} from 'maplibre-gl'
 import type {
   LayerProps,
   MapLayerMouseEvent,
@@ -26,6 +30,7 @@ import {
   getLeadBounds,
   toLeadFeatureCollection,
 } from './leadMapUtils'
+import { loadThemedMapStyle } from './mapTheme'
 
 // maplibre-gl finds its worker next to itself via import.meta.url, but webpack
 // bakes that in as a file:// path, so the worker URL comes out empty and the
@@ -122,7 +127,12 @@ const diamondLayer: LayerProps = {
     'icon-size': ['/', ['get', 'radius'], DIAMOND_HALF_WIDTH],
     'icon-allow-overlap': true,
   },
-  paint: { 'icon-color': ['get', 'color'] },
+  // The black halo separates the diamonds from the green roads
+  paint: {
+    'icon-color': ['get', 'color'],
+    'icon-halo-color': '#000000',
+    'icon-halo-width': 1.5,
+  },
 }
 
 // Status badge (visited, won, do not contact) at the marker's top right
@@ -162,6 +172,21 @@ export const LeadMap = ({
   const hasFitted = useRef(false)
   const [isLoaded, setIsLoaded] = useState(false)
   const [cursor, setCursor] = useState('')
+  // Null until the themed style is ready, so the stock style never flashes
+  const [mapStyle, setMapStyle] = useState<StyleSpecification | string | null>(
+    null
+  )
+
+  useEffect(() => {
+    let isCurrent = true
+    void loadThemedMapStyle(MAP_STYLE_URL).then((style) => {
+      // Fall back to the stock dark style if the theme can't load
+      if (isCurrent) setMapStyle(style ?? MAP_STYLE_URL)
+    })
+    return (): void => {
+      isCurrent = false
+    }
+  }, [])
 
   const data = useMemo(
     () => toLeadFeatureCollection(leads, threshold),
@@ -213,12 +238,18 @@ export const LeadMap = ({
     [onSelect]
   )
 
+  if (!mapStyle) {
+    return (
+      <div className='h-[60vh] min-h-80 w-full animate-pulse rounded-lg border border-green-400/20 bg-green-400/5' />
+    )
+  }
+
   return (
-    <div className='h-[60vh] min-h-80 w-full overflow-hidden rounded-lg border border-green-400/20'>
+    <div className='lead-map h-[60vh] min-h-80 w-full overflow-hidden rounded-lg border border-green-400/20 bg-black'>
       <MapGL
         ref={mapRef}
         initialViewState={INITIAL_VIEW}
-        mapStyle={MAP_STYLE_URL}
+        mapStyle={mapStyle}
         interactiveLayerIds={INTERACTIVE_LAYERS}
         cursor={cursor}
         onLoad={handleLoad}
