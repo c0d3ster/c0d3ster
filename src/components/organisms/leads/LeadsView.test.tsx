@@ -33,6 +33,7 @@ vi.mock('react-map-gl/maplibre', () => ({
     <div data-testid='map'>{children}</div>
   ),
   NavigationControl: () => null,
+  GeolocateControl: () => null,
   Source: ({
     children,
     data,
