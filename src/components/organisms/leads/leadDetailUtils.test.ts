@@ -9,6 +9,7 @@ import {
   getDirectionsUrl,
   getDistanceMiles,
   getLeadProblems,
+  getWebsiteHref,
   isAppleMobile,
   sortLeadsByDistance,
 } from './leadDetailUtils'
@@ -191,5 +192,24 @@ describe('getDirectionsUrl', () => {
 
   it('returns null with no coordinates or address', () => {
     expect(getDirectionsUrl(makeLead({ latitude: null }), false)).toBeNull()
+  })
+})
+
+describe('getWebsiteHref', () => {
+  it('keeps a full http(s) url', () => {
+    expect(getWebsiteHref(makeLead({ url: 'https://alpha.com/about' }))).toBe('https://alpha.com/about')
+    expect(getWebsiteHref(makeLead({ url: 'http://alpha.com' }))).toBe('http://alpha.com/')
+  })
+
+  it('adds https to a bare domain', () => {
+    expect(getWebsiteHref(makeLead({ url: ' www.alpha.com ' }))).toBe('https://www.alpha.com/')
+    expect(getWebsiteHref(makeLead({ url: '//alpha.com' }))).toBe('https://alpha.com/')
+  })
+
+  it('returns null without a url or for a non-web scheme', () => {
+    expect(getWebsiteHref(makeLead({ url: null }))).toBeNull()
+    expect(getWebsiteHref(makeLead({ url: '  ' }))).toBeNull()
+    expect(getWebsiteHref(makeLead({ url: 'javascript:alert(1)' }))).toBeNull()
+    expect(getWebsiteHref(makeLead({ url: 'mailto:owner@alpha.com' }))).toBeNull()
   })
 })

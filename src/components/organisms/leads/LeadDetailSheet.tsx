@@ -14,6 +14,7 @@ import {
   getCallHref,
   getDirectionsUrl,
   getLeadProblems,
+  getWebsiteHref,
   isAppleMobile,
 } from './leadDetailUtils'
 import { formatScore, getStatusBadge, LEAD_STATUS_LABELS } from './leadMapUtils'
@@ -80,6 +81,7 @@ export const LeadDetailSheet = ({
     typeof navigator !== 'undefined' &&
     isAppleMobile(navigator.userAgent, navigator.maxTouchPoints)
   const directionsUrl = getDirectionsUrl(lead, apple)
+  const websiteHref = getWebsiteHref(lead)
   const badge = getStatusBadge(lead.status)
 
   const saveStatus = async (
@@ -121,7 +123,22 @@ export const LeadDetailSheet = ({
             id={titleId}
             className='font-mono text-lg font-bold wrap-break-word text-green-400'
           >
-            {lead.name}
+            {websiteHref ? (
+              <a
+                href={websiteHref}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='underline decoration-green-400/40 underline-offset-4 hover:text-green-300 hover:decoration-green-300'
+              >
+                {lead.name}
+                <span aria-hidden='true' className='ml-1 text-sm'>
+                  ↗
+                </span>
+                <span className='sr-only'> (opens website in a new tab)</span>
+              </a>
+            ) : (
+              lead.name
+            )}
           </h2>
           <p className='font-mono text-xs wrap-break-word text-green-300/60'>
             {[

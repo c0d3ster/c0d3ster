@@ -154,6 +154,22 @@ export const getCallHref = (lead: Lead): string | null => {
   return digits ? `tel:${digits}` : null
 }
 
+// Stored urls can lack a scheme (example.com); anything that is not http(s) gets no link
+export const getWebsiteHref = (lead: Lead): string | null => {
+  const raw = lead.url?.trim()
+  if (!raw) return null
+  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(raw)
+    ? raw
+    : `https://${raw.replace(/^\/+/, '')}`
+  try {
+    const parsed = new URL(withScheme)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.href
+  } catch {
+    return null
+  }
+}
+
 // iPadOS reports a Mac user agent, so touch support tells them apart
 export const isAppleMobile = (
   userAgent: string,
