@@ -113,8 +113,8 @@ type Rgb = [number, number, number]
 
 const PITCH_WORST: Rgb = [153, 27, 27] // deep red at score 0
 const PITCH_BEST: Rgb = [250, 204, 21] // yellow at score 80
-const GREENFIELD_FEW: Rgb = [134, 239, 172] // light green, few reviews
-const GREENFIELD_MANY: Rgb = [22, 101, 52] // dark green, many reviews
+const GREENFIELD_FEW: Rgb = [187, 247, 208] // pale green, few reviews
+const GREENFIELD_MANY: Rgb = [34, 197, 94] // bright green, many reviews (dark green blends into the roads)
 const NO_SITE_FEW: Rgb = [147, 197, 253] // light blue, few reviews
 const NO_SITE_MANY: Rgb = [30, 58, 138] // dark blue, many reviews
 const PITCH_COLOR_TOP_SCORE = 80
