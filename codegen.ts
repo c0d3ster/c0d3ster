@@ -27,7 +27,7 @@ const config: CodegenConfig = {
   watch: false,
   hooks: {
     afterAllFileWrite: [
-      'eslint --fix --no-ignore src/graphql/generated/graphql.ts',
+      'tsx scripts/clean-generated.ts src/graphql/generated/graphql.ts',
     ],
   },
 }
