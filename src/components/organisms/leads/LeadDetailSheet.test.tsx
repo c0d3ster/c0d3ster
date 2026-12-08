@@ -43,6 +43,22 @@ describe('LeadDetailSheet', () => {
     mockSetLeadStatus.mockResolvedValue({ data: {} })
   })
 
+  it('links the name to the website in a new tab', () => {
+    renderSheet({ url: 'alpha.com' })
+
+    const link = screen.getByRole('link', { name: /Alpha Plumbing/ })
+
+    expect(link.getAttribute('href')).toBe('https://alpha.com/')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('leaves the name as plain text without a website', () => {
+    renderSheet({ url: null })
+
+    expect(screen.queryByRole('link', { name: /Alpha Plumbing/ })).toBeNull()
+  })
+
   it('shows the name, score, top problems, call and directions', () => {
     renderSheet()
 
