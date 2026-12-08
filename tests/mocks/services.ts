@@ -66,6 +66,9 @@ export const createMockLeadService = () => ({
   getLeads: vi.fn(),
   getDiscoveryRuns: vi.fn(),
   setLeadStatus: vi.fn(),
+  getLead: vi.fn(),
+  getLeadActivity: vi.fn(),
+  syncFollowUpToCalendar: vi.fn(),
 })
 
 // Mock ProjectInferenceService

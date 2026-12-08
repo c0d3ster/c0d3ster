@@ -3,10 +3,16 @@ import { gql } from 'graphql-tag'
 
 import type {
   GetDiscoveryRunsQuery,
+  GetLeadActivityQuery,
+  GetLeadActivityQueryVariables,
   GetLeadsQuery,
   GetLeadsQueryVariables,
+  ScheduleLeadFollowUpMutation,
+  ScheduleLeadFollowUpMutationVariables,
   SetLeadStatusMutation,
   SetLeadStatusMutationVariables,
+  SyncLeadFollowUpMutation,
+  SyncLeadFollowUpMutationVariables,
 } from '@/graphql/generated/graphql'
 
 // Admin only. Not paginated: a city's leads all go on the map at once.
@@ -47,6 +53,8 @@ export const GET_LEADS = gql`
       status
       lastSeenRunId
       projectRequestId
+      followUpAt
+      followUpEventUrl
       updatedAt
     }
   }
@@ -82,7 +90,61 @@ export const SET_LEAD_STATUS = gql`
     setLeadStatus(leadId: $leadId, status: $status, note: $note) {
       id
       status
+      followUpAt
+      followUpEventUrl
       updatedAt
+    }
+  }
+`
+
+export const GET_LEAD_ACTIVITY = gql`
+  query GetLeadActivity($leadId: ID!) {
+    leadActivity(leadId: $leadId) {
+      id
+      status
+      note
+      followUpAt
+      createdAt
+    }
+  }
+`
+
+export const SCHEDULE_LEAD_FOLLOW_UP = gql`
+  mutation ScheduleLeadFollowUp(
+    $leadId: ID!
+    $followUpAt: String!
+    $timeZone: String!
+    $note: String
+  ) {
+    scheduleLeadFollowUp(
+      leadId: $leadId
+      followUpAt: $followUpAt
+      timeZone: $timeZone
+      note: $note
+    ) {
+      calendarStatus
+      lead {
+        id
+        status
+        followUpAt
+        followUpEventUrl
+        updatedAt
+      }
+    }
+  }
+`
+
+export const SYNC_LEAD_FOLLOW_UP = gql`
+  mutation SyncLeadFollowUp($leadId: ID!, $timeZone: String!) {
+    syncLeadFollowUp(leadId: $leadId, timeZone: $timeZone) {
+      calendarStatus
+      lead {
+        id
+        status
+        followUpAt
+        followUpEventUrl
+        updatedAt
+      }
     }
   }
 `
@@ -107,5 +169,32 @@ export const useSetLeadStatus = (): useMutation.ResultTuple<
 > =>
   useMutation<SetLeadStatusMutation, SetLeadStatusMutationVariables>(
     SET_LEAD_STATUS,
-    { refetchQueries: [GET_LEADS] }
+    { refetchQueries: [GET_LEADS, GET_LEAD_ACTIVITY] }
+  )
+
+export const useGetLeadActivity = (
+  leadId: string
+): useQuery.Result<GetLeadActivityQuery, GetLeadActivityQueryVariables> =>
+  useQuery<GetLeadActivityQuery, GetLeadActivityQueryVariables>(
+    GET_LEAD_ACTIVITY,
+    { variables: { leadId }, fetchPolicy: 'cache-and-network' }
+  )
+
+export const useScheduleLeadFollowUp = (): useMutation.ResultTuple<
+  ScheduleLeadFollowUpMutation,
+  ScheduleLeadFollowUpMutationVariables
+> =>
+  useMutation<
+    ScheduleLeadFollowUpMutation,
+    ScheduleLeadFollowUpMutationVariables
+  >(SCHEDULE_LEAD_FOLLOW_UP, {
+    refetchQueries: [GET_LEADS, GET_LEAD_ACTIVITY],
+  })
+
+export const useSyncLeadFollowUp = (): useMutation.ResultTuple<
+  SyncLeadFollowUpMutation,
+  SyncLeadFollowUpMutationVariables
+> =>
+  useMutation<SyncLeadFollowUpMutation, SyncLeadFollowUpMutationVariables>(
+    SYNC_LEAD_FOLLOW_UP
   )

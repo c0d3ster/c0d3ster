@@ -16,6 +16,7 @@ export type Scalars = {
   Boolean: { input: boolean; output: boolean; }
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
+  /** A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.This scalar is serialized to a string in ISO 8601 format and parsed from a string in ISO 8601 format. */
   DateTimeISO: { input: any; output: any; }
 };
 
@@ -27,6 +28,14 @@ export type ApproveProjectRequestInput = {
   readonly startDate?: InputMaybe<Scalars['String']['input']>;
   readonly techStack?: InputMaybe<ReadonlyArray<Scalars['String']['input']>>;
 };
+
+/** Result of sending a lead follow up to Google Calendar */
+export enum CalendarSyncStatus {
+  Failed = 'Failed',
+  NeedsAccess = 'NeedsAccess',
+  NotConnected = 'NotConnected',
+  Synced = 'Synced'
+}
 
 export type ContactFormInput = {
   readonly email: Scalars['String']['input'];
@@ -233,6 +242,8 @@ export type Lead = {
   readonly detectedFeatures?: Maybe<ReadonlyArray<ProjectFeature>>;
   readonly email?: Maybe<Scalars['String']['output']>;
   readonly firstSeenRunId: Scalars['ID']['output'];
+  readonly followUpAt?: Maybe<Scalars['String']['output']>;
+  readonly followUpEventUrl?: Maybe<Scalars['String']['output']>;
   readonly hasLogo?: Maybe<Scalars['Boolean']['output']>;
   readonly id: Scalars['ID']['output'];
   readonly kind: LeadKind;
@@ -257,6 +268,15 @@ export type Lead = {
   readonly vertical?: Maybe<Scalars['String']['output']>;
 };
 
+export type LeadActivityEntry = {
+  readonly __typename?: 'LeadActivityEntry';
+  readonly createdAt: Scalars['String']['output'];
+  readonly followUpAt?: Maybe<Scalars['String']['output']>;
+  readonly id: Scalars['ID']['output'];
+  readonly note?: Maybe<Scalars['String']['output']>;
+  readonly status: LeadStatus;
+};
+
 export type LeadFilter = {
   readonly kind?: InputMaybe<LeadKind>;
   readonly notVisited?: InputMaybe<Scalars['Boolean']['input']>;
@@ -265,6 +285,12 @@ export type LeadFilter = {
   readonly scoreMin?: InputMaybe<Scalars['Float']['input']>;
   readonly status?: InputMaybe<ReadonlyArray<LeadStatus>>;
   readonly vertical?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type LeadFollowUpResult = {
+  readonly __typename?: 'LeadFollowUpResult';
+  readonly calendarStatus: CalendarSyncStatus;
+  readonly lead: Lead;
 };
 
 /** How a discovered lead was classified by its latest run */
@@ -292,6 +318,7 @@ export type LeadSignals = {
 export enum LeadStatus {
   DoNotContact = 'DoNotContact',
   FollowUp = 'FollowUp',
+  Invalid = 'Invalid',
   New = 'New',
   NotInterested = 'NotInterested',
   Pitched = 'Pitched',
@@ -316,9 +343,11 @@ export type Mutation = {
   readonly rejectProjectRequest: Scalars['String']['output'];
   readonly requestProjectFileUpload: ProjectFileUploadResult;
   readonly requestProjectLogoUpload: ProjectLogoUploadResult;
+  readonly scheduleLeadFollowUp: LeadFollowUpResult;
   readonly sendInvoice: Invoice;
   readonly setLeadStatus: Lead;
   readonly submitContactForm: ContactFormSubmission;
+  readonly syncLeadFollowUp: LeadFollowUpResult;
   readonly updateInvoice: Invoice;
   readonly updateProject: Project;
   readonly updateProjectRequest: ProjectRequest;
@@ -410,6 +439,14 @@ export type MutationRequestProjectLogoUploadArgs = {
 };
 
 
+export type MutationScheduleLeadFollowUpArgs = {
+  followUpAt: Scalars['String']['input'];
+  leadId: Scalars['ID']['input'];
+  note?: InputMaybe<Scalars['String']['input']>;
+  timeZone: Scalars['String']['input'];
+};
+
+
 export type MutationSendInvoiceArgs = {
   id: Scalars['ID']['input'];
 };
@@ -424,6 +461,12 @@ export type MutationSetLeadStatusArgs = {
 
 export type MutationSubmitContactFormArgs = {
   input: ContactFormInput;
+};
+
+
+export type MutationSyncLeadFollowUpArgs = {
+  leadId: Scalars['ID']['input'];
+  timeZone: Scalars['String']['input'];
 };
 
 
@@ -659,6 +702,7 @@ export type Query = {
   readonly getMyInvoices: ReadonlyArray<Invoice>;
   readonly getProjectInvoices: ReadonlyArray<Invoice>;
   readonly invoiceDashboardSummary: InvoiceDashboardSummary;
+  readonly leadActivity: ReadonlyArray<LeadActivityEntry>;
   readonly leads: ReadonlyArray<Lead>;
   readonly me?: Maybe<User>;
   readonly myDashboard: UserDashboard;
@@ -703,6 +747,11 @@ export type QueryGetInvoiceArgs = {
 
 export type QueryGetProjectInvoicesArgs = {
   projectId: Scalars['ID']['input'];
+};
+
+
+export type QueryLeadActivityArgs = {
+  leadId: Scalars['ID']['input'];
 };
 
 
@@ -1035,7 +1084,7 @@ export type GetLeadsQueryVariables = Exact<{
 }>;
 
 
-export type GetLeadsQuery = { readonly __typename?: 'Query', readonly leads: ReadonlyArray<{ readonly __typename?: 'Lead', readonly id: string, readonly placeId: string, readonly name: string, readonly vertical?: string | null, readonly phone?: string | null, readonly address?: string | null, readonly city?: string | null, readonly state?: string | null, readonly email?: string | null, readonly url?: string | null, readonly latitude?: number | null, readonly longitude?: number | null, readonly kind: LeadKind, readonly reviewCount: number, readonly rating?: number | null, readonly score?: number | null, readonly previousScore?: number | null, readonly pitch?: boolean | null, readonly detectedFeatures?: ReadonlyArray<ProjectFeature> | null, readonly notes?: string | null, readonly hasLogo?: boolean | null, readonly status: LeadStatus, readonly lastSeenRunId: string, readonly projectRequestId?: string | null, readonly updatedAt: string, readonly signals?: { readonly __typename?: 'LeadSignals', readonly visual?: number | null, readonly staticV2?: number | null, readonly code?: number | null, readonly seo?: number | null, readonly accessibility?: number | null, readonly bestPractices?: number | null, readonly performance?: number | null } | null }> };
+export type GetLeadsQuery = { readonly __typename?: 'Query', readonly leads: ReadonlyArray<{ readonly __typename?: 'Lead', readonly id: string, readonly placeId: string, readonly name: string, readonly vertical?: string | null, readonly phone?: string | null, readonly address?: string | null, readonly city?: string | null, readonly state?: string | null, readonly email?: string | null, readonly url?: string | null, readonly latitude?: number | null, readonly longitude?: number | null, readonly kind: LeadKind, readonly reviewCount: number, readonly rating?: number | null, readonly score?: number | null, readonly previousScore?: number | null, readonly pitch?: boolean | null, readonly detectedFeatures?: ReadonlyArray<ProjectFeature> | null, readonly notes?: string | null, readonly hasLogo?: boolean | null, readonly status: LeadStatus, readonly lastSeenRunId: string, readonly projectRequestId?: string | null, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string, readonly signals?: { readonly __typename?: 'LeadSignals', readonly visual?: number | null, readonly staticV2?: number | null, readonly code?: number | null, readonly seo?: number | null, readonly accessibility?: number | null, readonly bestPractices?: number | null, readonly performance?: number | null } | null }> };
 
 export type GetDiscoveryRunsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1049,7 +1098,32 @@ export type SetLeadStatusMutationVariables = Exact<{
 }>;
 
 
-export type SetLeadStatusMutation = { readonly __typename?: 'Mutation', readonly setLeadStatus: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly updatedAt: string } };
+export type SetLeadStatusMutation = { readonly __typename?: 'Mutation', readonly setLeadStatus: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } };
+
+export type GetLeadActivityQueryVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+}>;
+
+
+export type GetLeadActivityQuery = { readonly __typename?: 'Query', readonly leadActivity: ReadonlyArray<{ readonly __typename?: 'LeadActivityEntry', readonly id: string, readonly status: LeadStatus, readonly note?: string | null, readonly followUpAt?: string | null, readonly createdAt: string }> };
+
+export type ScheduleLeadFollowUpMutationVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+  followUpAt: Scalars['String']['input'];
+  timeZone: Scalars['String']['input'];
+  note?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type ScheduleLeadFollowUpMutation = { readonly __typename?: 'Mutation', readonly scheduleLeadFollowUp: { readonly __typename?: 'LeadFollowUpResult', readonly calendarStatus: CalendarSyncStatus, readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } } };
+
+export type SyncLeadFollowUpMutationVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+  timeZone: Scalars['String']['input'];
+}>;
+
+
+export type SyncLeadFollowUpMutation = { readonly __typename?: 'Mutation', readonly syncLeadFollowUp: { readonly __typename?: 'LeadFollowUpResult', readonly calendarStatus: CalendarSyncStatus, readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } } };
 
 export type GetProjectsQueryVariables = Exact<{
   filter?: InputMaybe<ProjectFilter>;
@@ -2129,6 +2203,8 @@ export const GetLeadsDocument = gql`
     status
     lastSeenRunId
     projectRequestId
+    followUpAt
+    followUpEventUrl
     updatedAt
   }
 }
@@ -2215,6 +2291,8 @@ export const SetLeadStatusDocument = gql`
   setLeadStatus(leadId: $leadId, status: $status, note: $note) {
     id
     status
+    followUpAt
+    followUpEventUrl
     updatedAt
   }
 }
@@ -2244,6 +2322,127 @@ export function useSetLeadStatusMutation(baseOptions?: ApolloReactHooks.Mutation
         return ApolloReactHooks.useMutation<SetLeadStatusMutation, SetLeadStatusMutationVariables>(SetLeadStatusDocument, options);
       }
 export type SetLeadStatusMutationHookResult = ReturnType<typeof useSetLeadStatusMutation>;
+export const GetLeadActivityDocument = gql`
+    query GetLeadActivity($leadId: ID!) {
+  leadActivity(leadId: $leadId) {
+    id
+    status
+    note
+    followUpAt
+    createdAt
+  }
+}
+    `;
+
+/**
+ * __useGetLeadActivityQuery__
+ *
+ * To run a query within a React component, call `useGetLeadActivityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetLeadActivityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetLeadActivityQuery({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *   },
+ * });
+ */
+export function useGetLeadActivityQuery(baseOptions: ApolloReactHooks.QueryHookOptions<GetLeadActivityQuery, GetLeadActivityQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetLeadActivityQuery, GetLeadActivityQueryVariables>(GetLeadActivityDocument, options);
+      }
+export function useGetLeadActivityLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetLeadActivityQuery, GetLeadActivityQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetLeadActivityQuery, GetLeadActivityQueryVariables>(GetLeadActivityDocument, options);
+        }
+export type GetLeadActivityQueryHookResult = ReturnType<typeof useGetLeadActivityQuery>;
+export type GetLeadActivityLazyQueryHookResult = ReturnType<typeof useGetLeadActivityLazyQuery>;
+export const ScheduleLeadFollowUpDocument = gql`
+    mutation ScheduleLeadFollowUp($leadId: ID!, $followUpAt: String!, $timeZone: String!, $note: String) {
+  scheduleLeadFollowUp(
+    leadId: $leadId
+    followUpAt: $followUpAt
+    timeZone: $timeZone
+    note: $note
+  ) {
+    calendarStatus
+    lead {
+      id
+      status
+      followUpAt
+      followUpEventUrl
+      updatedAt
+    }
+  }
+}
+    `;
+
+/**
+ * __useScheduleLeadFollowUpMutation__
+ *
+ * To run a mutation, you first call `useScheduleLeadFollowUpMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useScheduleLeadFollowUpMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [scheduleLeadFollowUpMutation, { data, loading, error }] = useScheduleLeadFollowUpMutation({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *      followUpAt: // value for 'followUpAt'
+ *      timeZone: // value for 'timeZone'
+ *      note: // value for 'note'
+ *   },
+ * });
+ */
+export function useScheduleLeadFollowUpMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<ScheduleLeadFollowUpMutation, ScheduleLeadFollowUpMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<ScheduleLeadFollowUpMutation, ScheduleLeadFollowUpMutationVariables>(ScheduleLeadFollowUpDocument, options);
+      }
+export type ScheduleLeadFollowUpMutationHookResult = ReturnType<typeof useScheduleLeadFollowUpMutation>;
+export const SyncLeadFollowUpDocument = gql`
+    mutation SyncLeadFollowUp($leadId: ID!, $timeZone: String!) {
+  syncLeadFollowUp(leadId: $leadId, timeZone: $timeZone) {
+    calendarStatus
+    lead {
+      id
+      status
+      followUpAt
+      followUpEventUrl
+      updatedAt
+    }
+  }
+}
+    `;
+
+/**
+ * __useSyncLeadFollowUpMutation__
+ *
+ * To run a mutation, you first call `useSyncLeadFollowUpMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSyncLeadFollowUpMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [syncLeadFollowUpMutation, { data, loading, error }] = useSyncLeadFollowUpMutation({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *      timeZone: // value for 'timeZone'
+ *   },
+ * });
+ */
+export function useSyncLeadFollowUpMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<SyncLeadFollowUpMutation, SyncLeadFollowUpMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<SyncLeadFollowUpMutation, SyncLeadFollowUpMutationVariables>(SyncLeadFollowUpDocument, options);
+      }
+export type SyncLeadFollowUpMutationHookResult = ReturnType<typeof useSyncLeadFollowUpMutation>;
 export const GetProjectsDocument = gql`
     query GetProjects($filter: ProjectFilter, $userEmail: String) {
   projects(filter: $filter, userEmail: $userEmail) {

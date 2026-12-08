@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-import { LeadStatus } from '@/graphql/generated/graphql'
+import type { LeadStatus } from '@/graphql/generated/graphql'
 
 import type { DiscoveryRun, LeadFilterState } from './leadMapUtils'
 
@@ -12,6 +12,7 @@ import {
   LEAD_KIND_LABELS,
   LEAD_KIND_ORDER,
   LEAD_STATUS_LABELS,
+  LEAD_STATUS_ORDER,
 } from './leadMapUtils'
 
 type LeadFiltersProps = {
@@ -40,7 +41,7 @@ const formatRunLabel = (run: DiscoveryRun): string => {
 }
 
 const LEAD_KINDS = LEAD_KIND_ORDER
-const LEAD_STATUSES = Object.values(LeadStatus)
+const LEAD_STATUSES = LEAD_STATUS_ORDER
 
 export const LeadFilters = ({
   runs,

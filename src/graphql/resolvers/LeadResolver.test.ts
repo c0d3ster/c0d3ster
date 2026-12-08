@@ -2,7 +2,12 @@ import { GraphQLError } from 'graphql'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { LeadResolver } from '@/graphql/resolvers/LeadResolver'
-import { LeadKind, LeadStatus, UserRole } from '@/graphql/schema'
+import {
+  CalendarSyncStatus,
+  LeadKind,
+  LeadStatus,
+  UserRole,
+} from '@/graphql/schema'
 import { createMockUser } from '@/tests/mocks/auth'
 import {
   createMockLeadService,
@@ -39,6 +44,9 @@ const createMockLead = (overrides = {}) => ({
   firstSeenRunId: 'run-1',
   lastSeenRunId: 'run-1',
   projectRequestId: null,
+  followUpAt: null,
+  followUpEventId: null,
+  followUpEventUrl: null,
   createdAt: new Date('2026-11-21T14:00:00.000Z'),
   updatedAt: new Date('2026-11-22T09:30:00.000Z'),
   ...overrides,
@@ -74,6 +82,20 @@ describe('LeadResolver', () => {
         'setLeadStatus',
         () => resolver.setLeadStatus('lead-1', LeadStatus.Visited),
       ],
+      ['leadActivity', () => resolver.leadActivity('lead-1')],
+      [
+        'scheduleLeadFollowUp',
+        () =>
+          resolver.scheduleLeadFollowUp(
+            'lead-1',
+            '2026-12-15T14:00:00.000Z',
+            'America/New_York'
+          ),
+      ],
+      [
+        'syncLeadFollowUp',
+        () => resolver.syncLeadFollowUp('lead-1', 'America/New_York'),
+      ],
     ])('%s rejects before touching the service', async (_, call) => {
       await expect(call()).rejects.toThrow('Admin permissions required')
       expect(userService.checkPermission).toHaveBeenCalledWith(
@@ -83,11 +105,17 @@ describe('LeadResolver', () => {
       expect(leadService.getLeads).not.toHaveBeenCalled()
       expect(leadService.getDiscoveryRuns).not.toHaveBeenCalled()
       expect(leadService.setLeadStatus).not.toHaveBeenCalled()
+      expect(leadService.getLeadActivity).not.toHaveBeenCalled()
+      expect(leadService.syncFollowUpToCalendar).not.toHaveBeenCalled()
     })
   })
 
   describe('admins', () => {
-    const admin = createMockUser({ id: 'admin-1', role: 'admin' })
+    const admin = createMockUser({
+      id: 'admin-1',
+      role: 'admin',
+      clerkId: 'user_clerk_1',
+    })
 
     beforeEach(() => {
       userService.getCurrentUserWithAuth.mockResolvedValue(admin)
@@ -177,6 +205,76 @@ describe('LeadResolver', () => {
         userId: 'admin-1',
       })
       expect(result).toMatchObject({ id: 'lead-1', status: LeadStatus.Pitched })
+    })
+
+    it('leadActivity returns entries with ISO dates', async () => {
+      leadService.getLeadActivity.mockResolvedValue([
+        {
+          id: 'a1',
+          leadId: 'lead-1',
+          status: LeadStatus.FollowUp,
+          note: 'Call back',
+          followUpAt: new Date('2026-12-15T14:00:00.000Z'),
+          createdBy: 'admin-1',
+          createdAt: new Date('2026-12-08T18:00:00.000Z'),
+        },
+      ])
+
+      await expect(resolver.leadActivity('lead-1')).resolves.toEqual([
+        {
+          id: 'a1',
+          status: LeadStatus.FollowUp,
+          note: 'Call back',
+          followUpAt: '2026-12-15T14:00:00.000Z',
+          createdAt: '2026-12-08T18:00:00.000Z',
+        },
+      ])
+    })
+
+    it('scheduleLeadFollowUp saves the date then syncs as the admin', async () => {
+      const followUpAt = new Date('2026-12-15T14:00:00.000Z')
+      const saved = createMockLead({ status: LeadStatus.FollowUp, followUpAt })
+      leadService.setLeadStatus.mockResolvedValue(saved)
+      leadService.syncFollowUpToCalendar.mockResolvedValue({
+        lead: { ...saved, followUpEventId: 'evt-1', followUpEventUrl: 'https://cal/1' },
+        calendarStatus: CalendarSyncStatus.Synced,
+      })
+
+      const result = await resolver.scheduleLeadFollowUp(
+        'lead-1',
+        followUpAt.toISOString(),
+        'America/New_York',
+        ' Bring the quote '
+      )
+
+      expect(leadService.setLeadStatus).toHaveBeenCalledWith({
+        leadId: 'lead-1',
+        status: LeadStatus.FollowUp,
+        note: 'Bring the quote',
+        userId: 'admin-1',
+        followUpAt,
+      })
+      expect(leadService.syncFollowUpToCalendar).toHaveBeenCalledWith({
+        lead: saved,
+        clerkUserId: 'user_clerk_1',
+        timeZone: 'America/New_York',
+      })
+      expect(result.calendarStatus).toBe(CalendarSyncStatus.Synced)
+      expect(result.lead).toMatchObject({
+        followUpAt: '2026-12-15T14:00:00.000Z',
+        followUpEventUrl: 'https://cal/1',
+      })
+      expect(result.lead).not.toHaveProperty('followUpEventId')
+    })
+
+    it.each([
+      ['an invalid date', 'not a date', 'America/New_York'],
+      ['an unknown time zone', '2026-12-15T14:00:00.000Z', 'Mars/Olympus'],
+    ])('scheduleLeadFollowUp rejects %s', async (_, date, zone) => {
+      await expect(
+        resolver.scheduleLeadFollowUp('lead-1', date, zone)
+      ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } })
+      expect(leadService.setLeadStatus).not.toHaveBeenCalled()
     })
 
     it('setLeadStatus stores a blank note as null', async () => {

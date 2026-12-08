@@ -10,13 +10,22 @@ import type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
 } from '@/libs/discovery'
-import type { DiscoveryRunRecord, LeadRecord } from '@/models'
+import type {
+  DiscoveryRunRecord,
+  LeadActivityRecord,
+  LeadRecord,
+} from '@/models'
 
-import { LeadKind, LeadStatus } from '@/graphql/schema'
+import { WEBSITE_URL } from '@/constants'
+import { CalendarSyncStatus, LeadKind, LeadStatus } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
+
+import type { CalendarEventResult } from './GoogleCalendarService'
+
+import { GoogleCalendarService } from './GoogleCalendarService'
 
 export type KnownLead = {
   placeId: string
@@ -156,11 +165,43 @@ type SetLeadStatusInput = {
   status: LeadStatus
   note: string | null
   userId: string
+  // Only kept with the follow up status; any other status clears it
+  followUpAt?: Date | null
 }
+
+type SyncFollowUpInput = {
+  lead: LeadRecord
+  clerkUserId: string
+  timeZone: string
+}
+
+const ACTIVITY_LIMIT = 50
+
+const notFound = (): GraphQLError =>
+  new GraphQLError('Lead not found', { extensions: { code: 'NOT_FOUND' } })
+
+const getAppUrl = (): string =>
+  (Env.NEXT_PUBLIC_APP_URL ?? `https://${WEBSITE_URL}`).replace(/\/$/, '')
+
+// Everything needed at the door, so the event works without opening the site
+const toFollowUpDescription = (lead: LeadRecord, note: string | null): string =>
+  [
+    note,
+    lead.phone && `Phone: ${lead.phone}`,
+    lead.address && `Address: ${lead.address}`,
+    lead.url && `Website: ${lead.url}`,
+    `Lead: ${getAppUrl()}/dashboard/leads?lead=${lead.id}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 
 const BEARER_PREFIX = 'Bearer '
 
 export class LeadService {
+  constructor(
+    private calendarService: GoogleCalendarService = new GoogleCalendarService()
+  ) {}
+
   /**
    * Check an `Authorization: Bearer <token>` header against DISCOVERY_INGEST_TOKEN in constant time.
    * Fails closed: an unset token rejects every request.
@@ -236,7 +277,9 @@ export class LeadService {
     status,
     note,
     userId,
+    followUpAt = null,
   }: SetLeadStatusInput): Promise<LeadRecord> {
+    const isFollowUp = status === LeadStatus.FollowUp
     if (!isUuid(leadId)) {
       throw new GraphQLError('Lead not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -256,7 +299,18 @@ export class LeadService {
       }
       const [lead] = await tx
         .update(leads)
-        .set({ status })
+        .set(
+          isFollowUp
+            ? // A note saved during follow up keeps the existing date
+              { status, ...(followUpAt ? { followUpAt } : {}) }
+            : // Moving on drops the date; the calendar event stays where it is
+              {
+                status,
+                followUpAt: null,
+                followUpEventId: null,
+                followUpEventUrl: null,
+              }
+        )
         .where(eq(leads.id, leadId))
         .returning()
       if (!lead) {
@@ -269,11 +323,81 @@ export class LeadService {
         leadId,
         status,
         note,
+        followUpAt: isFollowUp ? followUpAt : null,
         createdBy: userId,
         createdAt: new Date(),
       })
       return lead
     })
+  }
+
+  /**
+   * Status changes and notes for one lead, newest first.
+   */
+  async getLeadActivity(leadId: string): Promise<LeadActivityRecord[]> {
+    if (!isUuid(leadId)) throw notFound()
+    return db
+      .select()
+      .from(schemas.leadActivity)
+      .where(eq(schemas.leadActivity.leadId, leadId))
+      .orderBy(desc(schemas.leadActivity.createdAt))
+      .limit(ACTIVITY_LIMIT)
+  }
+
+  async getLead(leadId: string): Promise<LeadRecord> {
+    if (!isUuid(leadId)) throw notFound()
+    const [lead] = await db
+      .select()
+      .from(schemas.leads)
+      .where(eq(schemas.leads.id, leadId))
+    if (!lead) throw notFound()
+    return lead
+  }
+
+  /**
+   * Put the lead's follow up on the user's Google Calendar, updating the event it already has.
+   * Calendar trouble never fails the follow up itself; the status says what happened.
+   */
+  async syncFollowUpToCalendar({
+    lead,
+    clerkUserId,
+    timeZone,
+  }: SyncFollowUpInput): Promise<{
+    lead: LeadRecord
+    calendarStatus: CalendarSyncStatus
+  }> {
+    if (!lead.followUpAt) {
+      throw new GraphQLError('This lead has no follow up date', {
+        extensions: { code: 'NO_FOLLOW_UP' },
+      })
+    }
+    const [latest] = await db
+      .select({ note: schemas.leadActivity.note })
+      .from(schemas.leadActivity)
+      .where(eq(schemas.leadActivity.leadId, lead.id))
+      .orderBy(desc(schemas.leadActivity.createdAt))
+      .limit(1)
+
+    const result: CalendarEventResult = await this.calendarService.upsertEvent(
+      clerkUserId,
+      {
+        eventId: lead.followUpEventId,
+        summary: `Follow up: ${lead.name}`,
+        description: toFollowUpDescription(lead, latest?.note ?? null),
+        location: lead.address,
+        start: lead.followUpAt,
+        timeZone,
+      }
+    )
+    if (result.status !== CalendarSyncStatus.Synced) {
+      return { lead, calendarStatus: result.status }
+    }
+    const [updated] = await db
+      .update(schemas.leads)
+      .set({ followUpEventId: result.eventId, followUpEventUrl: result.url })
+      .where(eq(schemas.leads.id, lead.id))
+      .returning()
+    return { lead: updated ?? lead, calendarStatus: result.status }
   }
 
   /**

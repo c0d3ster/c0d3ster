@@ -142,6 +142,11 @@ export const leads = pgTable(
     projectRequestId: uuid('project_request_id').references(
       () => projectRequests.id
     ),
+    // Set while the status is follow up, cleared when it moves on
+    followUpAt: timestamp('follow_up_at'),
+    // Google Calendar event, so a changed date updates it instead of adding another
+    followUpEventId: varchar('follow_up_event_id', { length: 255 }),
+    followUpEventUrl: text('follow_up_event_url'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' })
       .defaultNow()
@@ -171,6 +176,7 @@ export const leadActivity = pgTable(
       .references(() => leads.id, { onDelete: 'cascade' }),
     status: leadStatusEnum('status').notNull(),
     note: text('note'),
+    followUpAt: timestamp('follow_up_at'),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
@@ -183,3 +189,4 @@ export const leadActivity = pgTable(
 
 export type DiscoveryRunRecord = typeof discoveryRuns.$inferSelect
 export type LeadRecord = typeof leads.$inferSelect
+export type LeadActivityRecord = typeof leadActivity.$inferSelect
