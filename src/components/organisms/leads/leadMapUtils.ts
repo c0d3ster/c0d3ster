@@ -81,8 +81,15 @@ export const LEAD_STATUS_ORDER: readonly LeadStatus[] = [
   LeadStatus.FollowUp,
   LeadStatus.RequestSent,
   LeadStatus.Won,
+  LeadStatus.Pass,
   LeadStatus.NotInterested,
   LeadStatus.DoNotContact,
+  LeadStatus.Invalid,
+]
+
+// Leads you've ruled out stay off the map and list unless their status is picked
+const HIDDEN_BY_DEFAULT: readonly LeadStatus[] = [
+  LeadStatus.Pass,
   LeadStatus.Invalid,
 ]
 
@@ -96,6 +103,7 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.NotInterested]: 'not interested',
   [LeadStatus.DoNotContact]: 'do not contact',
   [LeadStatus.Invalid]: 'invalid',
+  [LeadStatus.Pass]: 'pass',
 }
 
 // Display order: scored first, then the kinds that need a site, then blocked
@@ -128,6 +136,7 @@ const STATUS_BADGE_COLORS: Partial<Record<LeadStatus, string>> = {
   [LeadStatus.NotInterested]: '#78716c',
   [LeadStatus.DoNotContact]: '#ef4444',
   [LeadStatus.Invalid]: '#000000',
+  [LeadStatus.Pass]: '#ffffff',
 }
 
 export const STATUS_BADGES: ReadonlyArray<StatusBadge & { status: LeadStatus }> =
@@ -267,10 +276,9 @@ export const filterLeads = (
     ) {
       return false
     }
-    // Invalid leads stay hidden unless the invalid status is picked
     if (
       filters.statuses.length === 0 &&
-      lead.status === LeadStatus.Invalid
+      HIDDEN_BY_DEFAULT.includes(lead.status)
     ) {
       return false
     }
