@@ -32,7 +32,6 @@ export const ProjectRequestCard = ({
   updateStatusAction,
   approveAction,
 }: ProjectRequestCardProps) => {
-
   // Use shared date utility for consistent formatting
   const formatDate = (dateString: string | undefined) => {
     return formatCardDate(dateString)
@@ -43,7 +42,7 @@ export const ProjectRequestCard = ({
     'Unknown User'
 
   return (
-    <div className='relative rounded-lg border border-green-400/20 bg-black/60 p-6 backdrop-blur-sm transition-colors duration-200 hover:border-green-400/40'>
+    <div className='relative min-w-0 rounded-lg border border-green-400/20 bg-black/60 p-4 backdrop-blur-sm transition-colors duration-200 hover:border-green-400/40 sm:p-6'>
       <Link
         href={`/dashboard/project-requests/${request.id}`}
         className='absolute inset-0 rounded-lg'
@@ -52,7 +51,7 @@ export const ProjectRequestCard = ({
       {/* Header */}
       <div className='mb-4'>
         <div className='mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between'>
-          <h3 className='font-mono text-lg font-bold text-green-400'>
+          <h3 className='min-w-0 font-mono text-lg font-bold wrap-break-word text-green-400'>
             {request.title}
           </h3>
           <span
@@ -88,7 +87,9 @@ export const ProjectRequestCard = ({
         <h4 className='mb-2 font-mono text-sm font-bold text-green-300'>
           Description:
         </h4>
-        <p className='text-sm text-green-300/80'>{request.description}</p>
+        <p className='text-sm wrap-break-word text-green-300/80'>
+          {request.description}
+        </p>
       </div>
 
       {/* Features */}
@@ -105,7 +106,9 @@ export const ProjectRequestCard = ({
           <h4 className='mb-2 font-mono text-sm font-bold text-green-300'>
             Timeline:
           </h4>
-          <p className='text-sm text-green-300/80'>{request.timeline}</p>
+          <p className='text-sm wrap-break-word text-green-300/80'>
+            {request.timeline}
+          </p>
         </div>
       )}
 
@@ -115,7 +118,9 @@ export const ProjectRequestCard = ({
           <h4 className='mb-2 font-mono text-sm font-bold text-green-300'>
             Additional Info:
           </h4>
-          <p className='text-sm text-green-300/80'>{request.additionalInfo}</p>
+          <p className='text-sm wrap-break-word text-green-300/80'>
+            {request.additionalInfo}
+          </p>
         </div>
       )}
 

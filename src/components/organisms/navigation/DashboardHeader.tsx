@@ -17,7 +17,7 @@ const INVOICES_ITEM: NavItem = {
 const LEADS_ITEM: NavItem = {
   label: 'LEADS',
   href: '/dashboard/leads',
-  shortLabel: 'LEADS',
+  shortLabel: 'LEAD',
 }
 
 type DashboardHeaderProps = {

@@ -165,7 +165,7 @@ export const AdminDashboardSection = ({ onDataRefreshAction }: AdminDashboardSec
 
       {/* Requests Grid */}
       {!adminLoading && !adminError && filteredRequests.length > 0 && (
-        <div className='grid gap-6 lg:grid-cols-2'>
+        <div className='grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2'>
           {filteredRequests.map((request: any) => (
             <ProjectRequestCard
               key={request.id}
