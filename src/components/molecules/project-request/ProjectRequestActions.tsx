@@ -238,7 +238,7 @@ export const ProjectRequestActions = ({
             />
           </div>
 
-          <div className='mt-4 flex gap-2'>
+          <div className='mt-4 flex flex-wrap gap-2'>
             <button
               type='button'
               onClick={handleApprove}

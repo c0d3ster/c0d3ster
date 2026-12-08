@@ -173,7 +173,7 @@ export const SiteHeader = ({
         <Link
           key={item.label}
           href={href}
-          className={`header-nav-link font-mono transition-colors hover:text-green-400 ${
+          className={`header-nav-link font-mono whitespace-nowrap transition-colors hover:text-green-400 ${
             isActive ? 'text-green-400' : 'text-green-300 opacity-40'
           }`}
         >
@@ -283,9 +283,9 @@ export const SiteHeader = ({
       className='fixed inset-x-0 top-0 z-50 border-b border-green-400/20 bg-black/80 backdrop-blur-sm transition-opacity duration-300'
       style={{ opacity }}
     >
-      <div className='container mx-auto flex items-center justify-between p-4'>
+      <div className='container mx-auto flex items-center justify-between gap-3 p-4'>
         {/* Logo */}
-        <div className='flex items-center space-x-4'>
+        <div className='flex shrink-0 items-center'>
           <Link href='/'>
             <Image
               src={LOGO_PATH}
@@ -298,9 +298,9 @@ export const SiteHeader = ({
           </Link>
         </div>
 
-        {/* Navigation - centered */}
+        {/* Navigation: flows between logo and status on mobile so it never overlaps them, centered on the page from md up */}
         <nav
-          className={`absolute left-1/2 flex -translate-x-1/2 items-center space-x-4 transition-opacity duration-200 md:space-x-8 ${
+          className={`flex min-w-0 flex-1 items-center justify-center gap-2.5 transition-opacity duration-200 sm:gap-4 md:absolute md:left-1/2 md:flex-none md:-translate-x-1/2 md:gap-8 ${
             isNavPending ? 'opacity-0' : 'opacity-100'
           }`}
           aria-busy={isNavPending}
@@ -309,9 +309,7 @@ export const SiteHeader = ({
         </nav>
 
         {/* Right Section - Status indicator and auth */}
-        <div className='flex items-center space-x-4'>
-          {renderRightSection()}
-        </div>
+        <div className='flex shrink-0 items-center'>{renderRightSection()}</div>
       </div>
     </header>
   )

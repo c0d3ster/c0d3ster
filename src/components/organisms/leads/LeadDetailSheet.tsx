@@ -34,7 +34,7 @@ type LeadDetailSheetProps = {
 }
 
 const linkClass =
-  'flex-1 rounded border border-green-400 bg-green-400/10 px-4 py-3 text-center font-mono text-sm font-bold text-green-400 transition-colors hover:bg-green-400 hover:text-black'
+  'flex-1 rounded border border-green-400 bg-green-400/10 px-4 py-2.5 text-center font-mono text-sm font-bold text-green-400 transition-colors hover:bg-green-400 hover:text-black'
 
 export const LeadDetailSheet = ({
   lead,
@@ -107,22 +107,23 @@ export const LeadDetailSheet = ({
     }
   }
 
+  // Capped below the fixed site header (64px mobile, 73px md) so it never sits under it
   return (
     <section
       role='dialog'
       aria-modal='true'
       aria-labelledby={titleId}
-      className='fixed inset-x-0 bottom-0 z-40 max-h-[80vh] space-y-4 overflow-y-auto rounded-t-2xl border-t border-green-400/40 bg-black/95 p-4 shadow-2xl md:inset-x-auto md:right-4 md:bottom-4 md:w-md md:rounded-2xl md:border'
+      className='fixed inset-x-0 bottom-0 z-40 max-h-[calc(100dvh-4.5rem)] space-y-3 overflow-y-auto overscroll-contain rounded-t-2xl border-t border-green-400/40 bg-black/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl md:inset-x-auto md:right-4 md:bottom-4 md:max-h-[calc(100dvh-6.5rem)] md:w-md md:space-y-4 md:rounded-2xl md:border md:pb-4'
     >
       <header className='flex items-start gap-3'>
         <div className='min-w-0 flex-1'>
           <h2
             id={titleId}
-            className='font-mono text-lg font-bold text-green-400'
+            className='font-mono text-lg font-bold wrap-break-word text-green-400'
           >
             {lead.name}
           </h2>
-          <p className='font-mono text-xs text-green-300/60'>
+          <p className='font-mono text-xs wrap-break-word text-green-300/60'>
             {[
               lead.vertical,
               lead.address,
