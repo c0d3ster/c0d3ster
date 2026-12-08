@@ -6,7 +6,12 @@ import type {
   DiscoveryRunExportLead,
 } from '@/libs/discovery'
 
-import { LeadKind, LeadStatus, ProjectFeature } from '@/graphql/schema'
+import {
+  CalendarSyncStatus,
+  LeadKind,
+  LeadStatus,
+  ProjectFeature,
+} from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { schemas } from '@/models'
 
@@ -488,16 +493,48 @@ describe('LeadService.setLeadStatus', () => {
     const result = await service.setLeadStatus(input)
 
     expect(db.transaction).toHaveBeenCalledTimes(1)
-    expect(set).toHaveBeenCalledWith({ status: LeadStatus.Pitched })
+    // Any status but follow up drops the follow up date and event
+    expect(set).toHaveBeenCalledWith({
+      status: LeadStatus.Pitched,
+      followUpAt: null,
+      followUpEventId: null,
+      followUpEventUrl: null,
+    })
     expect(lockRow).toHaveBeenCalledWith('update')
     expect(values).toHaveBeenCalledWith(schemas.leadActivity, {
       leadId: LEAD_ID,
       status: LeadStatus.Pitched,
       note: 'Owner wants a quote',
+      followUpAt: null,
       createdBy: 'admin-1',
       createdAt: expect.any(Date),
     })
     expect(result).toEqual({ id: LEAD_ID, status: LeadStatus.Pitched })
+  })
+
+  it('stores the follow up date on the lead and its activity row', async () => {
+    const followUpAt = new Date('2026-12-15T14:00:00.000Z')
+    returning.mockResolvedValue([{ id: LEAD_ID, status: LeadStatus.FollowUp }])
+
+    await service.setLeadStatus({
+      ...input,
+      status: LeadStatus.FollowUp,
+      followUpAt,
+    })
+
+    expect(set).toHaveBeenCalledWith({ status: LeadStatus.FollowUp, followUpAt })
+    expect(values).toHaveBeenCalledWith(
+      schemas.leadActivity,
+      expect.objectContaining({ status: LeadStatus.FollowUp, followUpAt })
+    )
+  })
+
+  it('keeps the existing follow up date when a note is saved during follow up', async () => {
+    returning.mockResolvedValue([{ id: LEAD_ID, status: LeadStatus.FollowUp }])
+
+    await service.setLeadStatus({ ...input, status: LeadStatus.FollowUp })
+
+    expect(set).toHaveBeenCalledWith({ status: LeadStatus.FollowUp })
   })
 
   it('throws not found and writes no activity for an unknown lead', async () => {
@@ -512,5 +549,101 @@ describe('LeadService.setLeadStatus', () => {
       service.setLeadStatus({ ...input, leadId: 'lead-1' })
     ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } })
     expect(db.transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('LeadService.syncFollowUpToCalendar', () => {
+  const upsertEvent = vi.fn()
+  const service = new LeadService({ upsertEvent } as never)
+  const updateSet = vi.fn()
+  const followUpAt = new Date('2026-12-15T14:00:00.000Z')
+  const followUpLead = {
+    id: LEAD_ID,
+    name: 'Alpha Plumbing',
+    phone: '(757) 555-0100',
+    address: '1 Good St, Virginia Beach, VA',
+    url: 'https://alpha.example.com',
+    followUpAt,
+    followUpEventId: null,
+  } as never
+
+  beforeEach(() => {
+    upsertEvent.mockReset()
+    updateSet.mockReset()
+    vi.mocked(db.select).mockReturnValue({
+      from: () => ({
+        where: () => ({
+          orderBy: () => ({ limit: async () => [{ note: 'Call after 2' }] }),
+        }),
+      }),
+    } as never)
+    vi.mocked(db.update).mockReturnValue({
+      set: (changes: Row) => {
+        updateSet(changes)
+        return {
+          where: () => ({
+            returning: async () => [{ ...(followUpLead as Row), ...changes }],
+          }),
+        }
+      },
+    } as never)
+  })
+
+  it('writes the event and keeps its id and link on the lead', async () => {
+    upsertEvent.mockResolvedValue({
+      status: CalendarSyncStatus.Synced,
+      eventId: 'evt-1',
+      url: 'https://calendar.google.com/event?eid=1',
+    })
+
+    const result = await service.syncFollowUpToCalendar({
+      lead: followUpLead,
+      clerkUserId: 'user_1',
+      timeZone: 'America/New_York',
+    })
+
+    expect(upsertEvent).toHaveBeenCalledWith('user_1', {
+      eventId: null,
+      summary: 'Follow up: Alpha Plumbing',
+      description: expect.stringContaining('Call after 2'),
+      location: '1 Good St, Virginia Beach, VA',
+      start: followUpAt,
+      timeZone: 'America/New_York',
+    })
+    expect(upsertEvent.mock.calls[0]?.[1].description).toContain(
+      `/dashboard/leads?lead=${LEAD_ID}`
+    )
+    expect(updateSet).toHaveBeenCalledWith({
+      followUpEventId: 'evt-1',
+      followUpEventUrl: 'https://calendar.google.com/event?eid=1',
+    })
+    expect(result.calendarStatus).toBe(CalendarSyncStatus.Synced)
+  })
+
+  it('leaves the lead alone when Google needs access', async () => {
+    upsertEvent.mockResolvedValue({ status: CalendarSyncStatus.NeedsAccess })
+
+    const result = await service.syncFollowUpToCalendar({
+      lead: followUpLead,
+      clerkUserId: 'user_1',
+      timeZone: 'America/New_York',
+    })
+
+    expect(updateSet).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      lead: followUpLead,
+      calendarStatus: CalendarSyncStatus.NeedsAccess,
+    })
+  })
+
+  it('refuses a lead with no follow up date', async () => {
+    await expect(
+      service.syncFollowUpToCalendar({
+        lead: { ...(followUpLead as Row), followUpAt: null } as never,
+        clerkUserId: 'user_1',
+        timeZone: 'America/New_York',
+      })
+    ).rejects.toMatchObject({ extensions: { code: 'NO_FOLLOW_UP' } })
+    expect(upsertEvent).not.toHaveBeenCalled()
   })
 })

@@ -23,7 +23,16 @@ vi.mock('@/apiClients/leadApiClient', () => ({
   useGetDiscoveryRuns: mockUseGetDiscoveryRuns,
   useGetLeads: mockUseGetLeads,
   useSetLeadStatus: () => [vi.fn(), { loading: false }],
+  useScheduleLeadFollowUp: () => [vi.fn(), { loading: false }],
+  useSyncLeadFollowUp: () => [vi.fn(), { loading: false }],
+  useGetLeadActivity: () => ({
+    data: { leadActivity: [] },
+    dataState: 'complete',
+    error: undefined,
+  }),
 }))
+
+vi.mock('@clerk/nextjs', () => ({ useUser: () => ({ user: null }) }))
 
 vi.mock('@/hooks', () => ({ useGeolocation: mockUseGeolocation }))
 

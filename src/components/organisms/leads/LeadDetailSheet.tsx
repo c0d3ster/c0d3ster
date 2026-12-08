@@ -1,15 +1,27 @@
 'use client'
 
-import { useEffect, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
-import { useSetLeadStatus } from '@/apiClients/leadApiClient'
+import {
+  useScheduleLeadFollowUp,
+  useSetLeadStatus,
+  useSyncLeadFollowUp,
+} from '@/apiClients/leadApiClient'
 import { LeadStatusBadge } from '@/components/atoms'
 import { LeadStatusForm } from '@/components/molecules'
-import { LeadStatus } from '@/graphql/generated/graphql'
+import { CalendarSyncStatus, LeadStatus } from '@/graphql/generated/graphql'
 import { Toast } from '@/libs/Toast'
 
 import type { Lead } from './leadMapUtils'
 
+import {
+  fromDateTimeInputs,
+  getDefaultFollowUp,
+  getTimeZone,
+  toDateInputValue,
+  toTimeInputValue,
+} from './followUpUtils'
+import { LeadActivityList } from './LeadActivityList'
 import {
   getCallHref,
   getDirectionsUrl,
@@ -17,10 +29,16 @@ import {
   getWebsiteHref,
   isAppleMobile,
 } from './leadDetailUtils'
-import { formatScore, getStatusBadge, LEAD_STATUS_LABELS } from './leadMapUtils'
+import { LeadFollowUpPanel } from './LeadFollowUpPanel'
+import {
+  formatScore,
+  getStatusBadge,
+  LEAD_STATUS_LABELS,
+  LEAD_STATUS_ORDER,
+} from './leadMapUtils'
 
 // request_sent is set by sending the project request email (C0D-21)
-const STATUS_OPTIONS = Object.values(LeadStatus)
+const STATUS_OPTIONS = LEAD_STATUS_ORDER
   .filter((status) => status !== LeadStatus.RequestSent)
   .map((value) => ({ value, label: LEAD_STATUS_LABELS[value] }))
 
@@ -32,6 +50,8 @@ type LeadDetailSheetProps = {
   media?: React.ReactNode
   // Slot for Convert (C0D-16) and send email (C0D-21)
   actions?: React.ReactNode
+  // Back from Google's calendar consent page: retry the calendar once
+  autoSyncCalendar?: boolean
 }
 
 const linkClass =
@@ -43,10 +63,37 @@ export const LeadDetailSheet = ({
   onClose,
   media,
   actions,
+  autoSyncCalendar = false,
 }: LeadDetailSheetProps): React.ReactElement => {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
   const [setLeadStatus, { loading }] = useSetLeadStatus()
+  const [scheduleFollowUp, { loading: scheduling }] = useScheduleLeadFollowUp()
+  const [syncFollowUp, { loading: syncing }] = useSyncLeadFollowUp()
+  const [calendarStatus, setCalendarStatus] =
+    useState<CalendarSyncStatus | null>(null)
+  const hasAutoSynced = useRef(false)
+
+  const syncCalendar = useCallback(async (): Promise<void> => {
+    try {
+      const { data } = await syncFollowUp({
+        variables: { leadId: lead.id, timeZone: getTimeZone() },
+      })
+      const status = data?.syncLeadFollowUp.calendarStatus ?? null
+      setCalendarStatus(status)
+      if (status === CalendarSyncStatus.Synced) {
+        Toast.success('Added to your Google Calendar')
+      }
+    } catch {
+      setCalendarStatus(CalendarSyncStatus.Failed)
+    }
+  }, [lead.id, syncFollowUp])
+
+  useEffect(() => {
+    if (!autoSyncCalendar || hasAutoSynced.current) return
+    hasAutoSynced.current = true
+    if (lead.followUpAt && !lead.followUpEventUrl) void syncCalendar()
+  }, [autoSyncCalendar, lead.followUpAt, lead.followUpEventUrl, syncCalendar])
 
   // Focus moves into the sheet on open and back to where it was on close
   useEffect(() => {
@@ -108,6 +155,41 @@ export const LeadDetailSheet = ({
       return false
     }
   }
+
+  const saveFollowUp = async (
+    date: string,
+    time: string,
+    note: string | null
+  ): Promise<boolean> => {
+    const followUpAt = fromDateTimeInputs(date, time)
+    if (!followUpAt) {
+      Toast.error('Pick a follow up date.')
+      return false
+    }
+    try {
+      const { data } = await scheduleFollowUp({
+        variables: {
+          leadId: lead.id,
+          followUpAt: followUpAt.toISOString(),
+          timeZone: getTimeZone(),
+          note,
+        },
+      })
+      const status = data?.scheduleLeadFollowUp.calendarStatus ?? null
+      setCalendarStatus(status)
+      Toast.success(
+        status === CalendarSyncStatus.Synced
+          ? 'Follow up saved to your Google Calendar'
+          : 'Follow up saved'
+      )
+      return true
+    } catch {
+      Toast.error('Could not save the follow up. Try again.')
+      return false
+    }
+  }
+
+  const followUpDefault = getDefaultFollowUp(lead.followUpAt)
 
   // Capped below the fixed site header (64px mobile, 73px md) so it never sits under it
   return (
@@ -210,15 +292,32 @@ export const LeadDetailSheet = ({
         </div>
       )}
 
+      {lead.status === LeadStatus.FollowUp && lead.followUpAt && (
+        <LeadFollowUpPanel
+          lead={{ ...lead, followUpAt: lead.followUpAt }}
+          calendarStatus={calendarStatus}
+          syncing={syncing}
+          onSync={() => void syncCalendar()}
+        />
+      )}
+
       <LeadStatusForm
         key={lead.id}
         status={lead.status}
         options={STATUS_OPTIONS}
-        saving={loading}
+        saving={loading || scheduling}
         onSave={saveStatus}
+        followUp={{
+          status: LeadStatus.FollowUp,
+          defaultDate: toDateInputValue(followUpDefault),
+          defaultTime: toTimeInputValue(followUpDefault),
+          onSave: saveFollowUp,
+        }}
       />
 
       {actions}
+
+      <LeadActivityList leadId={lead.id} />
     </section>
   )
 }

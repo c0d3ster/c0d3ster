@@ -73,6 +73,19 @@ export const DEFAULT_LEAD_FILTERS: LeadFilterState = {
   showAboveThreshold: false,
 }
 
+// Workflow order for buttons, filters and the map key; the generated enum is alphabetical
+export const LEAD_STATUS_ORDER: readonly LeadStatus[] = [
+  LeadStatus.New,
+  LeadStatus.Visited,
+  LeadStatus.Pitched,
+  LeadStatus.FollowUp,
+  LeadStatus.RequestSent,
+  LeadStatus.Won,
+  LeadStatus.NotInterested,
+  LeadStatus.DoNotContact,
+  LeadStatus.Invalid,
+]
+
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.New]: 'new',
   [LeadStatus.Visited]: 'visited',
@@ -82,6 +95,7 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.Won]: 'won',
   [LeadStatus.NotInterested]: 'not interested',
   [LeadStatus.DoNotContact]: 'do not contact',
+  [LeadStatus.Invalid]: 'invalid',
 }
 
 // Display order: scored first, then the kinds that need a site, then blocked
@@ -103,11 +117,24 @@ export const LEAD_KIND_LABELS: Record<LeadKind, string> = {
   [LeadKind.Unreachable]: 'unreachable',
 }
 
-const STATUS_BADGES: Partial<Record<LeadStatus, StatusBadge>> = {
-  [LeadStatus.Visited]: { label: 'visited', color: '#38bdf8' },
-  [LeadStatus.Won]: { label: 'won', color: '#a855f7' },
-  [LeadStatus.DoNotContact]: { label: 'do not contact', color: '#ef4444' },
+// Every status but new gets a dot. Colors stay clear of the marker colors
+// (red to yellow, greens, blues, orange and grays) and of each other
+const STATUS_BADGE_COLORS: Partial<Record<LeadStatus, string>> = {
+  [LeadStatus.Visited]: '#38bdf8',
+  [LeadStatus.Pitched]: '#f472b6',
+  [LeadStatus.FollowUp]: '#14b8a6',
+  [LeadStatus.RequestSent]: '#fbbf24',
+  [LeadStatus.Won]: '#a855f7',
+  [LeadStatus.NotInterested]: '#78716c',
+  [LeadStatus.DoNotContact]: '#ef4444',
+  [LeadStatus.Invalid]: '#000000',
 }
+
+export const STATUS_BADGES: ReadonlyArray<StatusBadge & { status: LeadStatus }> =
+  LEAD_STATUS_ORDER.flatMap((status) => {
+    const color = STATUS_BADGE_COLORS[status]
+    return color ? [{ status, label: LEAD_STATUS_LABELS[status], color }] : []
+  })
 
 type Rgb = [number, number, number]
 
@@ -176,8 +203,10 @@ export const getMarkerStyle = (lead: Lead, threshold: number): MarkerStyle => {
   return { kind, color: '#9ca3af', radius: 4 }
 }
 
-export const getStatusBadge = (status: LeadStatus): StatusBadge | null =>
-  STATUS_BADGES[status] ?? null
+export const getStatusBadge = (status: LeadStatus): StatusBadge | null => {
+  const color = STATUS_BADGE_COLORS[status]
+  return color ? { label: LEAD_STATUS_LABELS[status], color } : null
+}
 
 export const formatScore = (score: number | null | undefined): string =>
   // Floored, so a pitch at 80.6 never reads as 81 next to 'pitch under 81'
@@ -235,6 +264,13 @@ export const filterLeads = (
     if (
       filters.statuses.length > 0 &&
       !filters.statuses.includes(lead.status)
+    ) {
+      return false
+    }
+    // Invalid leads stay hidden unless the invalid status is picked
+    if (
+      filters.statuses.length === 0 &&
+      lead.status === LeadStatus.Invalid
     ) {
       return false
     }

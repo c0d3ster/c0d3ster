@@ -1,17 +1,19 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useGetDiscoveryRuns, useGetLeads } from '@/apiClients/leadApiClient'
 import { useGeolocation } from '@/hooks'
 
 import type { DiscoveryRun, LeadFilterState } from './leadMapUtils'
 
+import { CALENDAR_RETURN_PARAM, LEAD_PARAM } from './followUpUtils'
 import { LeadDetailSheet } from './LeadDetailSheet'
 import { getLeadDistanceMiles, sortLeadsByDistance } from './leadDetailUtils'
 import { LeadFilters } from './LeadFilters'
 import { LeadList } from './LeadList'
+import { LeadMapKey } from './LeadMapKey'
 import {
   DEFAULT_LEAD_FILTERS,
   DEFAULT_PITCH_THRESHOLD,
@@ -71,6 +73,19 @@ const LeadExplorer = ({
   )
   const [filters, setFilters] = useState<LeadFilterState>(DEFAULT_LEAD_FILTERS)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
+  const [autoSyncCalendar, setAutoSyncCalendar] = useState(false)
+
+  // ?lead= opens that lead (calendar event links use it); calendar=sync means
+  // Google just sent the user back, so retry the calendar. Read once, then
+  // dropped from the address so a refresh doesn't repeat it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const leadId = params.get(LEAD_PARAM)
+    if (!leadId) return
+    setSelectedLeadId(leadId)
+    setAutoSyncCalendar(params.get(CALENDAR_RETURN_PARAM) === 'sync')
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
   const [nearMe, setNearMe] = useState(false)
   const { position, status: locationStatus, locate } = useGeolocation()
 
@@ -88,7 +103,10 @@ const LeadExplorer = ({
   // From the unfiltered list, so the sheet stays open after a status change
   // filters the lead out
   const selectedLead = leads?.find(({ id }) => id === selectedLeadId)
-  const closeSheet = useCallback((): void => setSelectedLeadId(null), [])
+  const closeSheet = useCallback((): void => {
+    setSelectedLeadId(null)
+    setAutoSyncCalendar(false)
+  }, [])
 
   const toggleNearMe = (): void => {
     if (!nearMe) locate()
@@ -118,6 +136,7 @@ const LeadExplorer = ({
             threshold={threshold}
             onSelect={setSelectedLeadId}
           />
+          <LeadMapKey />
           <div className='flex items-center gap-3'>
             <button
               type='button'
@@ -150,6 +169,7 @@ const LeadExplorer = ({
                 origin ? getLeadDistanceMiles(selectedLead, origin) : null
               }
               onClose={closeSheet}
+              autoSyncCalendar={autoSyncCalendar}
             />
           )}
         </>

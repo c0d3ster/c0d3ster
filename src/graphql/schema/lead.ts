@@ -34,6 +34,18 @@ export enum LeadStatus {
   Won = 'won',
   NotInterested = 'not_interested',
   DoNotContact = 'do_not_contact',
+  // Closed, a duplicate, or part of another business: not a real prospect
+  Invalid = 'invalid',
+}
+
+// What happened when a follow up was sent to Google Calendar
+export enum CalendarSyncStatus {
+  Synced = 'synced',
+  // Signed in with Google, but calendar access has not been granted yet
+  NeedsAccess = 'needs_access',
+  // No Google account on this user
+  NotConnected = 'not_connected',
+  Failed = 'failed',
 }
 
 registerEnumType(LeadKind, {
@@ -44,6 +56,11 @@ registerEnumType(LeadKind, {
 registerEnumType(LeadStatus, {
   name: 'LeadStatus',
   description: 'Outreach status of a lead',
+})
+
+registerEnumType(CalendarSyncStatus, {
+  name: 'CalendarSyncStatus',
+  description: 'Result of sending a lead follow up to Google Calendar',
 })
 
 // Latest per-signal score breakdown; a signal the run could not measure is null
@@ -153,11 +170,47 @@ export class Lead {
   @Field(() => ID, { nullable: true })
   projectRequestId?: string | null
 
+  // Set while the status is follow up
+  @Field(() => String, { nullable: true })
+  followUpAt?: string | null
+
+  // Google Calendar event for the follow up, once synced
+  @Field(() => String, { nullable: true })
+  followUpEventUrl?: string | null
+
   @Field(() => String)
   createdAt!: string
 
   @Field(() => String)
   updatedAt!: string
+}
+
+// One status change or note, newest first
+@ObjectType('LeadActivityEntry')
+export class LeadActivityEntry {
+  @Field(() => ID)
+  id!: string
+
+  @Field(() => LeadStatus)
+  status!: LeadStatus
+
+  @Field(() => String, { nullable: true })
+  note?: string | null
+
+  @Field(() => String, { nullable: true })
+  followUpAt?: string | null
+
+  @Field(() => String)
+  createdAt!: string
+}
+
+@ObjectType('LeadFollowUpResult')
+export class LeadFollowUpResult {
+  @Field(() => Lead)
+  lead!: Lead
+
+  @Field(() => CalendarSyncStatus)
+  calendarStatus!: CalendarSyncStatus
 }
 
 @ObjectType('DiscoveryRun')

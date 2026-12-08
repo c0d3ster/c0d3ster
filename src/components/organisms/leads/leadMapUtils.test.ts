@@ -152,14 +152,17 @@ describe('getMarkerStyle', () => {
 })
 
 describe('getStatusBadge', () => {
-  it('badges visited, won and do not contact only', () => {
-    expect(getStatusBadge(LeadStatus.Visited)?.label).toBe('visited')
-    expect(getStatusBadge(LeadStatus.Won)?.label).toBe('won')
-    expect(getStatusBadge(LeadStatus.DoNotContact)?.label).toBe(
-      'do not contact'
+  it('badges every status but new, each in its own color', () => {
+    const badged = Object.values(LeadStatus).filter(
+      (status) => status !== LeadStatus.New
     )
+    const colors = badged.map((status) => getStatusBadge(status)?.color)
+
+    expect(colors.every(Boolean)).toBe(true)
+    expect(new Set(colors).size).toBe(badged.length)
+    expect(getStatusBadge(LeadStatus.FollowUp)?.label).toBe('follow up')
+    expect(getStatusBadge(LeadStatus.Invalid)?.label).toBe('invalid')
     expect(getStatusBadge(LeadStatus.New)).toBeNull()
-    expect(getStatusBadge(LeadStatus.Pitched)).toBeNull()
   })
 })
 
@@ -230,6 +233,26 @@ describe('filterLeads', () => {
       'green',
       'visited',
     ])
+  })
+
+  it('hides invalid leads unless the invalid status is picked', () => {
+    const withInvalid = [
+      ...leads,
+      makeLead({ id: 'closed', score: 20, status: LeadStatus.Invalid }),
+    ]
+
+    expect(
+      ids(filterLeads(withInvalid, DEFAULT_LEAD_FILTERS, THRESHOLD))
+    ).not.toContain('closed')
+    expect(
+      ids(
+        filterLeads(
+          withInvalid,
+          { ...DEFAULT_LEAD_FILTERS, statuses: [LeadStatus.Invalid] },
+          THRESHOLD
+        )
+      )
+    ).toEqual(['closed'])
   })
 
   it('shows above-threshold leads behind the toggle', () => {
