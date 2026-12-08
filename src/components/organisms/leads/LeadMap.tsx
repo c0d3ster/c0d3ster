@@ -1,6 +1,10 @@
 'use client'
 
-import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl'
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  GeolocateControl as GeolocateControlInstance,
+} from 'maplibre-gl'
 import type {
   LayerProps,
   MapLayerMouseEvent,
@@ -10,6 +14,7 @@ import type {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  GeolocateControl,
   Layer,
   Map as MapGL,
   NavigationControl,
@@ -132,6 +137,18 @@ const badgeLayer: LayerProps = {
   },
 }
 
+// Ask the browser for the location on load unless the user already said no;
+// without the Permissions API, try anyway and let the browser decide
+const canAutoLocate = async (): Promise<boolean> => {
+  if (typeof navigator === 'undefined' || !('geolocation' in navigator))
+    return false
+  if (!navigator.permissions?.query) return true
+  const status = await navigator.permissions
+    .query({ name: 'geolocation' })
+    .catch(() => null)
+  return status?.state !== 'denied'
+}
+
 const INTERACTIVE_LAYERS = [
   'lead-clusters',
   'lead-circles',
@@ -152,6 +169,7 @@ export const LeadMap = ({
 }: LeadMapProps): React.ReactElement => {
   const mapRef = useRef<MapRef>(null)
   const hasFitted = useRef(false)
+  const geolocateRef = useRef<GeolocateControlInstance>(null)
   const [isLoaded, setIsLoaded] = useState(false)
   const [cursor, setCursor] = useState('')
 
@@ -168,6 +186,19 @@ export const LeadMap = ({
     hasFitted.current = true
     mapRef.current?.fitBounds(bounds, { padding: 48, maxZoom: 15 })
   }, [isLoaded, bounds])
+
+  // Start following the user once the map is up. Panning away keeps the dot
+  // moving but stops the camera; the locate button re-centers
+  useEffect(() => {
+    if (!isLoaded) return
+    let cancelled = false
+    void canAutoLocate().then((allowed) => {
+      if (allowed && !cancelled) geolocateRef.current?.trigger()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isLoaded])
 
   const handleLoad = useCallback((): void => {
     const map = mapRef.current
@@ -219,6 +250,13 @@ export const LeadMap = ({
         onMouseLeave={() => setCursor('')}
       >
         <NavigationControl position='top-right' showCompass={false} />
+        <GeolocateControl
+          ref={geolocateRef}
+          position='top-right'
+          trackUserLocation
+          positionOptions={{ enableHighAccuracy: true }}
+          fitBoundsOptions={{ maxZoom: 15 }}
+        />
         <Source
           id={SOURCE_ID}
           type='geojson'
