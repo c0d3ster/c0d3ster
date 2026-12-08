@@ -55,7 +55,7 @@ export const DeveloperDashboardSection = ({
 
         {/* Available Projects Grid */}
         {availableProjects.length > 0 && (
-          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
             {availableProjects.map((project: any) => (
               <AvailableProjectCard
                 key={project.id}
@@ -85,7 +85,7 @@ export const DeveloperDashboardSection = ({
 
         {/* Assigned Projects Grid */}
         {assignedProjects.length > 0 && (
-          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
             {assignedProjects.map((project: any) => (
               <ProjectStatusCard key={project.id} item={project} />
             ))}

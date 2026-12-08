@@ -49,7 +49,7 @@ export const UserProjectsAndRequests = ({
 
         {/* Projects Grid */}
         {projectsList.length > 0 && (
-          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
             {projectsList.map((item) => (
               <ProjectStatusCard
                 key={`${item.__typename}-${item.id}`}
@@ -78,7 +78,7 @@ export const UserProjectsAndRequests = ({
 
         {/* Requests Grid */}
         {filteredProjectRequests.length > 0 && (
-          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
             {filteredProjectRequests.map((item) => (
               <ProjectStatusCard
                 key={`${item.__typename}-${item.id}`}

@@ -36,7 +36,7 @@ export const AvailableProjectCard = ({
     : 'Unknown Client'
 
   return (
-    <div className='group relative flex h-full min-h-75 cursor-pointer flex-col rounded-lg border border-blue-400/20 bg-black/60 p-4 backdrop-blur-sm transition-all duration-300 hover:border-blue-400/50 hover:bg-blue-400/10'>
+    <div className='group relative flex h-full min-h-75 min-w-0 cursor-pointer flex-col rounded-lg border border-blue-400/20 bg-black/60 p-4 backdrop-blur-sm transition-all duration-300 hover:border-blue-400/50 hover:bg-blue-400/10'>
       {/* Header */}
       <div className='mb-3 flex items-start justify-between'>
         <h3 className='font-mono text-lg font-bold text-blue-400'>

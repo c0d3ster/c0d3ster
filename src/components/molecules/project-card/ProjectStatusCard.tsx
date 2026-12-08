@@ -51,7 +51,7 @@ export const ProjectStatusCard = ({ item }: ProjectStatusCardProps) => {
   const isAssignedProject = itemIsProject && item.developer
 
   return (
-    <div className='group relative flex h-full min-h-70 cursor-pointer flex-col rounded-lg border border-green-400/20 bg-black/60 p-4 backdrop-blur-sm transition-all duration-300 hover:border-green-400/50 hover:bg-green-400/10'>
+    <div className='group relative flex h-full min-h-70 min-w-0 cursor-pointer flex-col rounded-lg border border-green-400/20 bg-black/60 p-4 backdrop-blur-sm transition-all duration-300 hover:border-green-400/50 hover:bg-green-400/10'>
       {/* Header */}
       <div className='mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between'>
         <div className='min-w-0'>
