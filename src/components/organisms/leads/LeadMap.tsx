@@ -19,11 +19,15 @@ import {
   GeolocateControl,
   Layer,
   Map as MapGL,
+  Marker,
   NavigationControl,
   Source,
 } from 'react-map-gl/maplibre'
 
+import type { GeoPoint } from '@/hooks'
+
 import { MAP_STYLE_URL } from '@/constants'
+import { canUseLocation } from '@/hooks'
 
 import type { Lead } from './leadMapUtils'
 
@@ -152,18 +156,6 @@ const badgeLayer: LayerProps = {
   },
 }
 
-// Ask the browser for the location on load unless the user already said no;
-// without the Permissions API, try anyway and let the browser decide
-const canAutoLocate = async (): Promise<boolean> => {
-  if (typeof navigator === 'undefined' || !('geolocation' in navigator))
-    return false
-  if (!navigator.permissions?.query) return true
-  const status = await navigator.permissions
-    .query({ name: 'geolocation' })
-    .catch(() => null)
-  return status?.state !== 'denied'
-}
-
 const INTERACTIVE_LAYERS = [
   'lead-clusters',
   'lead-circles',
@@ -175,12 +167,19 @@ type LeadMapProps = {
   leads: readonly Lead[]
   threshold: number
   onSelect: (leadId: string) => void
+  // Shown as the blue dot whether or not the camera is following
+  userLocation: GeoPoint | null
+  followOnLoad: boolean
+  onFollowStarted: () => void
 }
 
 export const LeadMap = ({
   leads,
   threshold,
   onSelect,
+  userLocation,
+  followOnLoad,
+  onFollowStarted,
 }: LeadMapProps): React.ReactElement => {
   const mapRef = useRef<MapRef>(null)
   const hasFitted = useRef(false)
@@ -217,18 +216,21 @@ export const LeadMap = ({
     mapRef.current?.fitBounds(bounds, { padding: 48, maxZoom: 15 })
   }, [isLoaded, bounds])
 
-  // Start following the user once the map is up. Panning away keeps the dot
-  // moving but stops the camera; the locate button re-centers
+  // The first map of a visit follows the user. Panning away stops the camera;
+  // the locate button follows again. A map built for a run switch only fits
+  // the run, so the camera stays where the user asked to look
   useEffect(() => {
-    if (!isLoaded) return
+    if (!isLoaded || !followOnLoad) return
     let cancelled = false
-    void canAutoLocate().then((allowed) => {
-      if (allowed && !cancelled) geolocateRef.current?.trigger()
+    void canUseLocation().then((allowed) => {
+      if (!allowed || cancelled) return
+      geolocateRef.current?.trigger()
+      onFollowStarted()
     })
     return () => {
       cancelled = true
     }
-  }, [isLoaded])
+  }, [isLoaded, followOnLoad, onFollowStarted])
 
   const handleLoad = useCallback((): void => {
     const map = mapRef.current
@@ -286,13 +288,29 @@ export const LeadMap = ({
         onMouseLeave={() => setCursor('')}
       >
         <NavigationControl position='top-right' showCompass={false} />
+        {/* Camera follow and re-center only; the dot below is always drawn */}
         <GeolocateControl
           ref={geolocateRef}
           position='top-right'
           trackUserLocation
+          showUserLocation={false}
+          showAccuracyCircle={false}
           positionOptions={{ enableHighAccuracy: true }}
           fitBoundsOptions={{ maxZoom: 15 }}
         />
+        {userLocation && (
+          <Marker
+            longitude={userLocation.longitude}
+            latitude={userLocation.latitude}
+            anchor='center'
+          >
+            <span
+              role='img'
+              aria-label='Your location'
+              className='pointer-events-none block size-4 rounded-full border-2 border-white bg-blue-500 shadow-[0_0_0_6px_rgba(59,130,246,0.25)]'
+            />
+          </Marker>
+        )}
         <Source
           id={SOURCE_ID}
           type='geojson'

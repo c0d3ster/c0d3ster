@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +19,8 @@ const mockUseGetLeads = vi.hoisted(() => vi.fn())
 
 const mockUseGeolocation = vi.hoisted(() => vi.fn())
 const mockLocate = vi.hoisted(() => vi.fn())
+const mockUseWatchPosition = vi.hoisted(() => vi.fn())
+const mockTrigger = vi.hoisted(() => vi.fn())
 
 vi.mock('@/apiClients/leadApiClient', () => ({
   useGetDiscoveryRuns: mockUseGetDiscoveryRuns,
@@ -34,15 +37,39 @@ vi.mock('@/apiClients/leadApiClient', () => ({
 
 vi.mock('@clerk/nextjs', () => ({ useUser: () => ({ user: null }) }))
 
-vi.mock('@/hooks', () => ({ useGeolocation: mockUseGeolocation }))
+vi.mock('@/hooks', () => ({
+  useGeolocation: mockUseGeolocation,
+  useWatchPosition: mockUseWatchPosition,
+  canUseLocation: async () => true,
+}))
 
 // MapLibre needs WebGL, which jsdom lacks: stand in a plain element
-vi.mock('react-map-gl/maplibre', () => ({
-  Map: ({ children }: { children?: React.ReactNode }) => (
-    <div data-testid='map'>{children}</div>
-  ),
+vi.mock('react-map-gl/maplibre', async () => {
+  const { useEffect } = await import('react')
+  return {
+  Map: ({
+    children,
+    onLoad,
+  }: {
+    children?: React.ReactNode
+    onLoad?: () => void
+  }) => {
+    useEffect(() => onLoad?.(), [onLoad])
+    return <div data-testid='map'>{children}</div>
+  },
   NavigationControl: () => null,
-  GeolocateControl: () => null,
+  // Hands the map a control whose trigger() starts camera follow
+  GeolocateControl: ({
+    ref,
+  }: {
+    ref?: React.RefObject<{ trigger: () => void } | null>
+  }) => {
+    if (ref) ref.current = { trigger: mockTrigger }
+    return null
+  },
+  Marker: ({ children }: { children?: React.ReactNode }) => (
+    <div data-testid='marker'>{children}</div>
+  ),
   Source: ({
     children,
     data,
@@ -55,7 +82,8 @@ vi.mock('react-map-gl/maplibre', () => ({
     </div>
   ),
   Layer: () => null,
-}))
+  }
+})
 
 const makeLead = (overrides: Partial<Lead>): Lead => ({
   id: 'lead',
@@ -131,6 +159,27 @@ describe('LeadsView', () => {
     })
     mockUseGetLeads.mockReturnValue({ data: { leads }, dataState: 'complete' })
     mockUseGeolocation.mockReturnValue({ position: null, status: 'idle', locate: mockLocate })
+    mockUseWatchPosition.mockReturnValue(null)
+  })
+
+  it('follows the user on the first map only, not after a run switch', async () => {
+    mockUseWatchPosition.mockReturnValue({ latitude: 36.85, longitude: -76.0 })
+    render(<LeadsView />)
+
+    await waitFor(() => expect(mockTrigger).toHaveBeenCalledTimes(1))
+
+    expect(screen.getByRole('img', { name: 'Your location' })).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Run'), {
+      target: { value: 'run-old' },
+    })
+
+    await screen.findByTestId('map')
+    // The new run's map keeps its fitted view, and the dot is still drawn
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(mockTrigger).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('img', { name: 'Your location' })).toBeTruthy()
   })
 
   it('opens the detail sheet when a row is tapped', () => {
