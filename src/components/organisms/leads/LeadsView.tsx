@@ -1,10 +1,12 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import type { GeoPoint } from '@/hooks'
 
 import { useGetDiscoveryRuns, useGetLeads } from '@/apiClients/leadApiClient'
-import { useGeolocation } from '@/hooks'
+import { useGeolocation, useWatchPosition } from '@/hooks'
 
 import type { DiscoveryRun, LeadFilterState } from './leadMapUtils'
 
@@ -61,12 +63,20 @@ type LeadExplorerProps = {
   runs: readonly DiscoveryRun[]
   run: DiscoveryRun | null
   onRunChange: (runId: string) => void
+  userLocation: GeoPoint | null
+  // Only the first map of the visit follows the user; after a run switch the
+  // map stays on that run until the locate button is tapped
+  followOnLoad: boolean
+  onFollowStarted: () => void
 }
 
 const LeadExplorer = ({
   runs,
   run,
   onRunChange,
+  userLocation,
+  followOnLoad,
+  onFollowStarted,
 }: LeadExplorerProps): React.ReactElement => {
   const { data, dataState, error } = useGetLeads(
     run ? { runId: run.id } : undefined
@@ -135,6 +145,9 @@ const LeadExplorer = ({
             leads={visibleLeads}
             threshold={threshold}
             onSelect={setSelectedLeadId}
+            userLocation={userLocation}
+            followOnLoad={followOnLoad}
+            onFollowStarted={onFollowStarted}
           />
           <LeadMapKey />
           <div className='flex items-center gap-3'>
@@ -181,6 +194,12 @@ const LeadExplorer = ({
 export const LeadsView = (): React.ReactElement => {
   const { data, dataState, error } = useGetDiscoveryRuns()
   const [runId, setRunId] = useState<string | null>(null)
+  // Lives above the per-run explorer so the dot survives run switches
+  const userLocation = useWatchPosition()
+  const hasFollowed = useRef(false)
+  const markFollowed = useCallback((): void => {
+    hasFollowed.current = true
+  }, [])
 
   const latestRunId =
     dataState === 'complete' ? getLatestRun(data.discoveryRuns)?.id : undefined
@@ -198,6 +217,14 @@ export const LeadsView = (): React.ReactElement => {
 
   // Keyed by run so filters and the map's fitted view reset per run
   return (
-    <LeadExplorer key={run?.id} runs={runs} run={run} onRunChange={setRunId} />
+    <LeadExplorer
+      key={run?.id}
+      runs={runs}
+      run={run}
+      onRunChange={setRunId}
+      userLocation={userLocation}
+      followOnLoad={!hasFollowed.current}
+      onFollowStarted={markFollowed}
+    />
   )
 }
