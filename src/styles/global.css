@@ -17,6 +17,13 @@
 }
 
 @layer base {
+  /* Every page is dark, so the canvas is too. Mobile browsers can show it
+     past the layout for a moment, e.g. when returning to a tab */
+  html {
+    background-color: #000;
+    color-scheme: dark;
+  }
+
   /* Smooth scrolling for hash navigation (respects user motion preferences) */
   @media (prefers-reduced-motion: no-preference) {
     html {
