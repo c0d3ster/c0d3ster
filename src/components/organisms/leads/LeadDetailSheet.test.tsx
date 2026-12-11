@@ -28,7 +28,19 @@ vi.mock('@/apiClients/leadApiClient', () => ({
   }),
 }))
 
-vi.mock('@clerk/nextjs', () => ({ useUser: () => ({ user: null }) }))
+const mockClerk = vi.hoisted(() => ({ user: null as unknown }))
+
+vi.mock('@clerk/nextjs', () => ({
+  useUser: () => ({ user: mockClerk.user }),
+  // No reverification needed in tests, so the fetcher runs as is
+  useReverification: <T,>(fetcher: T): T => fetcher,
+}))
+
+vi.mock('@clerk/nextjs/errors', () => ({
+  isClerkAPIResponseError: (error: unknown): boolean =>
+    typeof error === 'object' && error !== null && 'clerkError' in error,
+  isReverificationCancelledError: (): boolean => false,
+}))
 
 const lead: Lead = {
   id: 'lead-1',
@@ -132,6 +144,79 @@ describe('LeadDetailSheet', () => {
     expect(
       screen.getByRole('link', { name: /Add it by hand/ }).getAttribute('href')
     ).toContain('https://calendar.google.com/calendar/render?action=TEMPLATE')
+  })
+
+  it('offers to reconnect Google when the calendar call fails', async () => {
+    mockSyncFollowUp.mockResolvedValue({
+      data: {
+        syncLeadFollowUp: {
+          calendarStatus: CalendarSyncStatus.Failed,
+          lead: { id: 'lead-1' },
+        },
+      },
+    })
+    renderSheet({
+      status: LeadStatus.FollowUp,
+      followUpAt: '2026-12-15T19:30:00.000Z',
+      followUpEventUrl: null,
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add to Google Calendar' })
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Reconnect Google' })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Add to Google Calendar' })
+    ).toBeTruthy()
+  })
+
+  it('shows why Clerk refused to open Google', async () => {
+    mockClerk.user = {
+      externalAccounts: [
+        {
+          provider: 'google',
+          reauthorize: vi.fn().mockRejectedValue({
+            clerkError: true,
+            errors: [
+              {
+                code: 'invalid_redirect_url',
+                message: 'bad url',
+                longMessage: 'The redirect URL is not allowed',
+              },
+            ],
+          }),
+        },
+      ],
+    }
+    mockSyncFollowUp.mockResolvedValue({
+      data: {
+        syncLeadFollowUp: {
+          calendarStatus: CalendarSyncStatus.NeedsAccess,
+          lead: { id: 'lead-1' },
+        },
+      },
+    })
+    renderSheet({
+      status: LeadStatus.FollowUp,
+      followUpAt: '2026-12-15T19:30:00.000Z',
+      followUpEventUrl: null,
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add to Google Calendar' })
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Allow calendar access' })
+    )
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Clerk: The redirect URL is not allowed (invalid_redirect_url)'
+    )
+
+    mockClerk.user = null
   })
 
   it('links the synced calendar event', () => {

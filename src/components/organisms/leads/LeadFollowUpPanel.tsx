@@ -1,6 +1,10 @@
 'use client'
 
-import { useUser } from '@clerk/nextjs'
+import { useReverification, useUser } from '@clerk/nextjs'
+import {
+  isClerkAPIResponseError,
+  isReverificationCancelledError,
+} from '@clerk/nextjs/errors'
 import { useState } from 'react'
 
 import { CalendarSyncStatus } from '@/graphql/generated/graphql'
@@ -32,7 +36,19 @@ const STATUS_MESSAGES: Partial<Record<CalendarSyncStatus, string>> = {
     'Google needs your OK to add events to your calendar.',
   [CalendarSyncStatus.NotConnected]:
     'Connect your Google account to add this to your calendar.',
-  [CalendarSyncStatus.Failed]: 'Could not reach Google Calendar.',
+  [CalendarSyncStatus.Failed]:
+    'Could not reach Google Calendar. Try again, or reconnect Google.',
+}
+
+// Clerk's own wording says why it refused, e.g. a redirect URL it won't allow
+const toAccessError = (error: unknown): string => {
+  if (isClerkAPIResponseError(error)) {
+    const [first] = error.errors
+    const detail = first?.longMessage ?? first?.message
+    if (detail) return `Clerk: ${detail}${first?.code ? ` (${first.code})` : ''}`
+  }
+  if (error instanceof Error && error.message) return error.message
+  return 'Could not ask Google for calendar access.'
 }
 
 // The follow up date and where it stands with Google Calendar
@@ -44,15 +60,26 @@ export const LeadFollowUpPanel = ({
 }: LeadFollowUpPanelProps): React.ReactElement => {
   const { user } = useUser()
   const [redirecting, setRedirecting] = useState(false)
+  const [accessError, setAccessError] = useState<string | null>(null)
+  // Clerk can require a fresh sign in check before changing a connected
+  // account; this shows that check and retries instead of failing
+  const askGoogle = useReverification(
+    (signedIn: NonNullable<typeof user>, returnUrl: string) =>
+      requestCalendarAccess(signedIn, returnUrl)
+  )
   const needsGoogle =
     calendarStatus === CalendarSyncStatus.NeedsAccess ||
     calendarStatus === CalendarSyncStatus.NotConnected
 
   const connect = async (): Promise<void> => {
-    if (!user) return
+    if (!user) {
+      setAccessError('Still loading your account. Try again in a moment.')
+      return
+    }
     setRedirecting(true)
+    setAccessError(null)
     try {
-      const url = await requestCalendarAccess(
+      const url = await askGoogle(
         user,
         getCalendarReturnUrl(lead.id, window.location)
       )
@@ -60,9 +87,12 @@ export const LeadFollowUpPanel = ({
         window.location.assign(url)
         return
       }
-      Toast.error('Google did not open. Use the calendar link instead.')
-    } catch {
-      Toast.error('Could not ask Google for calendar access.')
+      setAccessError('Google did not open. Use the calendar link instead.')
+    } catch (error) {
+      if (!isReverificationCancelledError(error)) {
+        setAccessError(toAccessError(error))
+        Toast.error('Could not ask Google for calendar access.')
+      }
     }
     setRedirecting(false)
   }
@@ -93,7 +123,7 @@ export const LeadFollowUpPanel = ({
             {needsGoogle ? (
               <button
                 type='button'
-                disabled={redirecting || !user}
+                disabled={redirecting}
                 onClick={() => void connect()}
                 className={BUTTON_CLASS}
               >
@@ -108,6 +138,22 @@ export const LeadFollowUpPanel = ({
               >
                 {syncing ? 'Adding...' : 'Add to Google Calendar'}
               </button>
+            )}
+            {/* A fresh Google consent also replaces a stale or broken token */}
+            {calendarStatus === CalendarSyncStatus.Failed && (
+              <button
+                type='button'
+                disabled={redirecting}
+                onClick={() => void connect()}
+                className={LINK_CLASS}
+              >
+                {redirecting ? 'Opening Google...' : 'Reconnect Google'}
+              </button>
+            )}
+            {accessError && (
+              <p role='alert' className='w-full font-mono text-xs text-red-300'>
+                {accessError}
+              </p>
             )}
             <a
               href={getCalendarTemplateUrl(lead, lead.followUpAt)}
