@@ -102,6 +102,19 @@ describe('GoogleCalendarService.upsertEvent', () => {
     })
   })
 
+  it('asks for access again when Clerk cannot hand over the token', async () => {
+    const error = Object.assign(new Error('Unprocessable Entity'), {
+      status: 422,
+      errors: [{ code: 'oauth_token_retrieval_error', message: 'refresh failed' }],
+    })
+    getUserOauthAccessToken.mockRejectedValue(error)
+
+    await expect(service.upsertEvent('user_1', input)).resolves.toEqual({
+      status: CalendarSyncStatus.NeedsAccess,
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('maps an expired grant to needs access and other errors to failed', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { error: 'invalid' }))
 

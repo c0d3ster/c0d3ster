@@ -31,6 +31,30 @@ type TokenResult =
 
 type GoogleEvent = { id: string; htmlLink?: string }
 
+type ClerkErrorDetail = { code?: string; message?: string; longMessage?: string }
+
+// Error objects log as {} in JSON, so pull out what Clerk and fetch report
+const describeError = (error: unknown): Record<string, unknown> => {
+  if (!(error instanceof Error)) return { value: String(error) }
+  const { errors, status } = error as Error & {
+    errors?: ClerkErrorDetail[]
+    status?: number
+  }
+  return {
+    name: error.name,
+    message: error.message,
+    ...(status ? { status } : {}),
+    ...(errors
+      ? {
+          errors: errors.map(({ code, message, longMessage }) => ({
+            code,
+            message: longMessage ?? message,
+          })),
+        }
+      : {}),
+  }
+}
+
 // Writes follow ups to the signed-in user's primary Google Calendar with the
 // Google token Clerk holds from their sign in
 export class GoogleCalendarService {
@@ -61,7 +85,9 @@ export class GoogleCalendarService {
       const res = await fetch(EVENTS_URL, { method: 'POST', headers, body })
       return await this.toResult(res)
     } catch (error) {
-      logger.error('Google Calendar request failed', { error })
+      logger.error('Google Calendar request failed', {
+        error: describeError(error),
+      })
       return { status: CalendarSyncStatus.Failed }
     }
   }
@@ -80,8 +106,13 @@ export class GoogleCalendarService {
       }
       return { token: account.token }
     } catch (error) {
-      logger.error('Could not read the Google token from Clerk', { error })
-      return { status: CalendarSyncStatus.Failed }
+      // Clerk throws when it can't refresh an expired Google token, e.g. no
+      // refresh token from the original sign in. A fresh Google consent fixes
+      // that, so offer it instead of a dead end
+      logger.error('Could not read the Google token from Clerk', {
+        error: describeError(error),
+      })
+      return { status: CalendarSyncStatus.NeedsAccess }
     }
   }
 
