@@ -32,7 +32,8 @@ const STATUS_MESSAGES: Partial<Record<CalendarSyncStatus, string>> = {
     'Google needs your OK to add events to your calendar.',
   [CalendarSyncStatus.NotConnected]:
     'Connect your Google account to add this to your calendar.',
-  [CalendarSyncStatus.Failed]: 'Could not reach Google Calendar.',
+  [CalendarSyncStatus.Failed]:
+    'Could not reach Google Calendar. Try again, or reconnect Google.',
 }
 
 // The follow up date and where it stands with Google Calendar
@@ -107,6 +108,17 @@ export const LeadFollowUpPanel = ({
                 className={BUTTON_CLASS}
               >
                 {syncing ? 'Adding...' : 'Add to Google Calendar'}
+              </button>
+            )}
+            {/* A fresh Google consent also replaces a stale or broken token */}
+            {calendarStatus === CalendarSyncStatus.Failed && (
+              <button
+                type='button'
+                disabled={redirecting || !user}
+                onClick={() => void connect()}
+                className={LINK_CLASS}
+              >
+                {redirecting ? 'Opening Google...' : 'Reconnect Google'}
               </button>
             )}
             <a

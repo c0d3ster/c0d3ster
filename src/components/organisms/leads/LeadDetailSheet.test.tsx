@@ -134,6 +134,33 @@ describe('LeadDetailSheet', () => {
     ).toContain('https://calendar.google.com/calendar/render?action=TEMPLATE')
   })
 
+  it('offers to reconnect Google when the calendar call fails', async () => {
+    mockSyncFollowUp.mockResolvedValue({
+      data: {
+        syncLeadFollowUp: {
+          calendarStatus: CalendarSyncStatus.Failed,
+          lead: { id: 'lead-1' },
+        },
+      },
+    })
+    renderSheet({
+      status: LeadStatus.FollowUp,
+      followUpAt: '2026-12-15T19:30:00.000Z',
+      followUpEventUrl: null,
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add to Google Calendar' })
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Reconnect Google' })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Add to Google Calendar' })
+    ).toBeTruthy()
+  })
+
   it('links the synced calendar event', () => {
     renderSheet({
       status: LeadStatus.FollowUp,
