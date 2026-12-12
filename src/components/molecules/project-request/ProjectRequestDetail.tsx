@@ -116,9 +116,17 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
             requestId={request.id}
             status={request.status}
             budget={request.budget}
+            pendingClaimEmail={request.user ? null : request.contactEmail}
             updateStatusAction={handleUpdateStatus}
             approveAction={handleApprove}
           />
+        </div>
+      )}
+
+      {!request.user && request.contactEmail && (
+        <div className='mb-6 rounded-lg border border-purple-400/30 bg-purple-400/5 p-4 font-mono text-sm text-purple-300'>
+          Waiting for {request.contactEmail} to claim this request. It can be
+          approved once they do.
         </div>
       )}
 

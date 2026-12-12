@@ -43,6 +43,8 @@ export const PROJECT_REQUEST_DISPLAY_FRAGMENT = gql`
     features
     additionalInfo
     status
+    contactEmail
+    claimedAt
     statusUpdates {
       id
       newStatus

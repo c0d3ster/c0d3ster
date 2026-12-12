@@ -61,10 +61,17 @@ export const ProjectRequestCard = ({
           </span>
         </div>
         <div className='space-y-1 text-sm'>
-          <p className='wrap-break-word text-green-300'>
-            <span className='text-green-300/60'>Client:</span> {userName} (
-            {request.user?.email})
-          </p>
+          {request.user ? (
+            <p className='wrap-break-word text-green-300'>
+              <span className='text-green-300/60'>Client:</span> {userName} (
+              {request.user.email})
+            </p>
+          ) : (
+            <p className='wrap-break-word text-purple-300'>
+              <span className='text-green-300/60'>Client:</span>{' '}
+              {request.contactEmail ?? 'Unknown'} (pending claim)
+            </p>
+          )}
           <p className='text-green-300'>
             <span className='text-green-300/60'>Type:</span>{' '}
             {request.projectType}
@@ -128,6 +135,7 @@ export const ProjectRequestCard = ({
         requestId={request.id}
         status={request.status}
         budget={request.budget}
+        pendingClaimEmail={request.user ? null : request.contactEmail}
         updateStatusAction={updateStatusAction}
         approveAction={approveAction}
       />

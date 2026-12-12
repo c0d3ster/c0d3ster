@@ -12,6 +12,15 @@ import { createMockProjectRequest } from '@/tests/mocks'
 
 import { ProjectRequestDetail } from './ProjectRequestDetail'
 
+// ProjectRequestActions uses the resend claim email hook
+const mockResendClaimEmail = vi.fn()
+vi.mock('@/apiClients', () => ({
+  useResendProjectRequestClaimEmail: () => [
+    mockResendClaimEmail,
+    { loading: false },
+  ],
+}))
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))

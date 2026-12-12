@@ -2,11 +2,16 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 
 import type { ProjectFeature } from '@/graphql/generated/graphql'
 import type { ProjectRequestData } from '@/validations'
 
-import { useCreateProjectRequest, useInferProjectDetails } from '@/apiClients'
+import {
+  useCreateProjectRequest,
+  useCreateProjectRequestOnBehalf,
+  useInferProjectDetails,
+} from '@/apiClients'
 import { ProjectType } from '@/graphql/generated/graphql'
 import { Toast } from '@/libs/Toast'
 import {
@@ -55,8 +60,20 @@ const collectErrors = (
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback
 
-export const ProjectRequestForm = () => {
+const clientEmailSchema = z.email('Enter a valid client email')
+
+type ProjectRequestFormProps = {
+  // Admin mode: creates the request for a client and emails them a claim link
+  onBehalf?: boolean
+}
+
+export const ProjectRequestForm = ({
+  onBehalf = false,
+}: ProjectRequestFormProps = {}) => {
   const router = useRouter()
+  const [clientEmail, setClientEmail] = useState('')
+  const [clientEmailError, setClientEmailError] = useState<string>()
+  const [createProjectRequestOnBehalf] = useCreateProjectRequestOnBehalf()
   const [step, setStep] = useState<Step>('describe')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -91,8 +108,18 @@ export const ProjectRequestForm = () => {
 
   // Start each step on its first field
   useEffect(() => {
-    fieldRefs.current[step === 'describe' ? 'projectName' : 'title']?.focus()
-  }, [step])
+    const first = onBehalf ? 'clientEmail' : 'projectName'
+    fieldRefs.current[step === 'describe' ? first : 'title']?.focus()
+  }, [step, onBehalf])
+
+  const validateClientEmail = (): string | null => {
+    if (!onBehalf) return null
+    const result = clientEmailSchema.safeParse(clientEmail.trim())
+    if (result.success) return result.data
+    setClientEmailError(result.error.issues[0]?.message)
+    fieldRefs.current.clientEmail?.focus()
+    return null
+  }
 
   const focusFirstError = (validationErrors: FieldErrors) => {
     const field = FIELD_ORDER.find(
@@ -153,6 +180,7 @@ export const ProjectRequestForm = () => {
   // Step 1 -> 2: validate name + description, then ask the model for type, title, and features
   const handleNext = async () => {
     setErrors({})
+    if (onBehalf && !validateClientEmail()) return
 
     const result = projectDescriptionSchema.safeParse(formData)
     if (!result.success) {
@@ -219,15 +247,32 @@ export const ProjectRequestForm = () => {
         return
       }
       const validatedData = result.data
+      const budget = validatedData.budget
+        ? Number.parseFloat(validatedData.budget)
+        : undefined
+
+      if (onBehalf) {
+        const email = validateClientEmail()
+        if (!email) {
+          setStep('describe')
+          return
+        }
+        const { data } = await createProjectRequestOnBehalf({
+          variables: { input: { ...validatedData, budget, clientEmail: email } },
+        })
+        const created = data?.createProjectRequestOnBehalf
+        if (!created) throw new Error('Failed to create request')
+        Toast.success(`Request created and claim email sent to ${email}`)
+        router.push(`/dashboard/project-requests/${created.id}`)
+        return
+      }
 
       // Submit via GraphQL
       const graphqlResult = await createProjectRequest({
         variables: {
           input: {
             ...validatedData,
-            budget: validatedData.budget
-              ? Number.parseFloat(validatedData.budget)
-              : undefined,
+            budget,
           },
         },
       })
@@ -265,6 +310,18 @@ export const ProjectRequestForm = () => {
           registerField={registerField}
           onChange={handleInputChange}
           onCancel={() => router.back()}
+          clientEmail={
+            onBehalf
+              ? {
+                  value: clientEmail,
+                  error: clientEmailError,
+                  onChange: (value) => {
+                    setClientEmail(value)
+                    setClientEmailError(undefined)
+                  },
+                }
+              : undefined
+          }
         />
       ) : (
         <ProjectRequestReviewStep

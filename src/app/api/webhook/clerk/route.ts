@@ -10,6 +10,20 @@ import { Webhook } from 'svix'
 import { db } from '@/libs/DB'
 import { logger } from '@/libs/Logger'
 import { users } from '@/models'
+import { ProjectRequestService } from '@/services/ProjectRequestService'
+
+// Imported directly so this route doesn't construct every service (R2, Stripe, etc.)
+const projectRequestService = new ProjectRequestService()
+
+type ClerkEmailAddress = {
+  email_address: string
+  verification?: { status?: string } | null
+}
+
+const getVerifiedEmails = (emailAddresses?: ClerkEmailAddress[]): string[] =>
+  (emailAddresses ?? [])
+    .filter(({ verification }) => verification?.status === 'verified')
+    .map(({ email_address }) => email_address)
 
 export async function POST(request: NextRequest) {
   logger.info('Webhook POST request received', {
@@ -89,7 +103,7 @@ export async function POST(request: NextRequest) {
       logger.warn('Skipping user.created with no email', { clerkId })
     } else {
       try {
-        await db
+        const [user] = await db
           .insert(users)
           .values({
             clerkId,
@@ -108,7 +122,15 @@ export async function POST(request: NextRequest) {
               updatedAt: new Date(),
             },
           })
+          .returning({ id: users.id })
         logger.info('User upserted in database', { clerkId })
+
+        if (user) {
+          await projectRequestService.claimPendingProjectRequestsForUser(
+            user.id,
+            getVerifiedEmails(email_addresses)
+          )
+        }
       } catch (error) {
         logger.error('Error upserting user in database', { error, clerkId })
       }
@@ -134,8 +156,20 @@ export async function POST(request: NextRequest) {
       }
       if (email) updateSet.email = email
 
-      await db.update(users).set(updateSet).where(eq(users.clerkId, clerkId))
+      const [user] = await db
+        .update(users)
+        .set(updateSet)
+        .where(eq(users.clerkId, clerkId))
+        .returning({ id: users.id })
       logger.info('User updated in database', { clerkId })
+
+      // A newly verified address can match requests made for it
+      if (user) {
+        await projectRequestService.claimPendingProjectRequestsForUser(
+          user.id,
+          getVerifiedEmails(email_addresses)
+        )
+      }
     } catch (error) {
       logger.error('Error updating user in database', { error, clerkId })
     }

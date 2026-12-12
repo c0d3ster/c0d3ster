@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { sendProjectRequestClaimEmail } from '@/emails'
 import {
   ProjectFeature,
   ProjectPriority,
@@ -12,6 +13,10 @@ import { isAdminRole } from '@/utils'
 import { assertProjectNameAvailable } from '@/utils/ProjectName'
 
 import { ProjectRequestService } from './ProjectRequestService'
+
+vi.mock('@/emails', () => ({
+  sendProjectRequestClaimEmail: vi.fn(),
+}))
 
 // Mock specific dependencies not covered by global setup
 vi.mock('@/utils', () => ({
@@ -33,10 +38,16 @@ describe('ProjectRequestService', () => {
   const mockDbTransaction = vi.mocked(db.transaction)
   const mockIsAdminRole = vi.mocked(isAdminRole)
   const mockAssertProjectNameAvailable = vi.mocked(assertProjectNameAvailable)
+  const mockDbDelete = vi.mocked(db.delete)
+  const mockSendClaimEmail = vi.mocked(sendProjectRequestClaimEmail)
 
   const mockProjectRequest = {
     id: 'request-123',
     userId: 'user-123',
+    contactEmail: null,
+    claimToken: null,
+    createdBy: null,
+    claimedAt: null,
     projectName: 'Test Project',
     title: 'Test Title',
     overview: null,
@@ -827,6 +838,283 @@ describe('ProjectRequestService', () => {
       )
 
       expect(result).toEqual(mockStatusUpdates)
+    })
+  })
+
+  describe('createProjectRequestOnBehalf', () => {
+    const mockInsertReturning = (rows: unknown[]) => {
+      const values = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValue(rows),
+      })
+      mockDbInsert.mockReturnValue({ values } as any)
+      return values
+    }
+
+    const pendingRequest = {
+      ...mockProjectRequest,
+      userId: null,
+      contactEmail: 'client@example.com',
+      claimToken: 'token-abc',
+      createdBy: 'admin-1',
+    }
+
+    it('creates an unowned request and emails the claim link', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      const values = mockInsertReturning([pendingRequest])
+
+      const result = await projectRequestService.createProjectRequestOnBehalf(
+        mockCreateInput,
+        '  Client@Example.com ',
+        'admin-1',
+        'admin'
+      )
+
+      expect(values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: null,
+          contactEmail: 'client@example.com',
+          createdBy: 'admin-1',
+          claimToken: expect.any(String),
+        })
+      )
+      expect(mockSendClaimEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contactEmail: 'client@example.com',
+          claimUrl: expect.stringContaining('/dashboard/claim/token-abc'),
+        })
+      )
+      expect(result).toEqual(pendingRequest)
+    })
+
+    it('rejects non-admins', async () => {
+      mockIsAdminRole.mockReturnValue(false)
+
+      await expect(
+        projectRequestService.createProjectRequestOnBehalf(
+          mockCreateInput,
+          'client@example.com',
+          'user-1',
+          'client'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } })
+      expect(mockDbInsert).not.toHaveBeenCalled()
+    })
+
+    it('rejects an invalid email', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+
+      await expect(
+        projectRequestService.createProjectRequestOnBehalf(
+          mockCreateInput,
+          'not-an-email',
+          'admin-1',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'INVALID_EMAIL' } })
+      expect(mockDbInsert).not.toHaveBeenCalled()
+    })
+
+    it('deletes the request when the email fails to send', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockInsertReturning([pendingRequest])
+      mockSendClaimEmail.mockRejectedValueOnce(new Error('resend down'))
+      const where = vi.fn()
+      mockDbDelete.mockReturnValue({ where } as any)
+
+      await expect(
+        projectRequestService.createProjectRequestOnBehalf(
+          mockCreateInput,
+          'client@example.com',
+          'admin-1',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'CLAIM_EMAIL_ERROR' } })
+      expect(mockDbDelete).toHaveBeenCalled()
+      expect(where).toHaveBeenCalled()
+    })
+  })
+
+  describe('resendProjectRequestClaimEmail', () => {
+    it('resends the same link for an unclaimed request', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockDbQuery.findFirst.mockResolvedValue({
+        ...mockProjectRequest,
+        userId: null,
+        contactEmail: 'client@example.com',
+        claimToken: 'token-abc',
+      })
+
+      const result = await projectRequestService.resendProjectRequestClaimEmail(
+        'request-123',
+        'admin'
+      )
+
+      expect(result).toBe(true)
+      expect(mockSendClaimEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          claimUrl: expect.stringContaining('/dashboard/claim/token-abc'),
+        })
+      )
+    })
+
+    it('refuses once the request is claimed', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockDbQuery.findFirst.mockResolvedValue({
+        ...mockProjectRequest,
+        contactEmail: 'client@example.com',
+        claimToken: 'token-abc',
+      })
+
+      await expect(
+        projectRequestService.resendProjectRequestClaimEmail(
+          'request-123',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'ALREADY_CLAIMED' } })
+      expect(mockSendClaimEmail).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('claimProjectRequest', () => {
+    const unclaimed = {
+      ...mockProjectRequest,
+      userId: null,
+      contactEmail: 'client@example.com',
+      claimToken: 'token-abc',
+    }
+
+    const mockUpdateReturning = (rows: unknown[]) => {
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue(rows),
+        }),
+      })
+      mockDbUpdate.mockReturnValue({ set } as any)
+      return set
+    }
+
+    it('assigns the request when a verified email matches', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+      const claimed = { ...unclaimed, userId: 'user-9' }
+      const set = mockUpdateReturning([claimed])
+
+      const result = await projectRequestService.claimProjectRequest(
+        'token-abc',
+        'user-9',
+        ['other@example.com', 'CLIENT@example.com']
+      )
+
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-9', claimedAt: expect.any(Date) })
+      )
+      expect(result).toEqual(claimed)
+    })
+
+    it('rejects a signed-in user whose emails do not match', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+
+      await expect(
+        projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+          'someone@else.com',
+        ])
+      ).rejects.toMatchObject({ extensions: { code: 'EMAIL_MISMATCH' } })
+      expect(mockDbUpdate).not.toHaveBeenCalled()
+    })
+
+    it('returns the request when the same user opens the link again', async () => {
+      const owned = { ...unclaimed, userId: 'user-9' }
+      mockDbQuery.findFirst.mockResolvedValue(owned)
+
+      const result = await projectRequestService.claimProjectRequest(
+        'token-abc',
+        'user-9',
+        []
+      )
+
+      expect(result).toEqual(owned)
+      expect(mockDbUpdate).not.toHaveBeenCalled()
+    })
+
+    it('rejects a request claimed by someone else', async () => {
+      mockDbQuery.findFirst.mockResolvedValue({ ...unclaimed, userId: 'user-1' })
+
+      await expect(
+        projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+          'client@example.com',
+        ])
+      ).rejects.toMatchObject({ extensions: { code: 'ALREADY_CLAIMED' } })
+    })
+
+    it('rejects an unknown token', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(undefined)
+
+      await expect(
+        projectRequestService.claimProjectRequest('nope', 'user-9', [])
+      ).rejects.toMatchObject({
+        extensions: { code: 'PROJECT_REQUEST_NOT_FOUND' },
+      })
+    })
+
+    it('reports a lost race as already claimed', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+      mockUpdateReturning([])
+
+      await expect(
+        projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+          'client@example.com',
+        ])
+      ).rejects.toMatchObject({ extensions: { code: 'ALREADY_CLAIMED' } })
+    })
+  })
+
+  describe('claimPendingProjectRequestsForUser', () => {
+    it('claims unowned requests for the verified emails', async () => {
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]),
+        }),
+      })
+      mockDbUpdate.mockReturnValue({ set } as any)
+
+      const count =
+        await projectRequestService.claimPendingProjectRequestsForUser(
+          'user-9',
+          ['Client@Example.com']
+        )
+
+      expect(count).toBe(2)
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-9' })
+      )
+    })
+
+    it('does nothing without verified emails', async () => {
+      const count =
+        await projectRequestService.claimPendingProjectRequestsForUser(
+          'user-9',
+          []
+        )
+
+      expect(count).toBe(0)
+      expect(mockDbUpdate).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('approveProjectRequest on an unclaimed request', () => {
+    it('refuses until the client claims it', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockDbQuery.findFirst.mockResolvedValue({
+        ...mockProjectRequest,
+        userId: null,
+        status: ProjectStatus.InReview,
+      })
+
+      await expect(
+        projectRequestService.approveProjectRequest('request-123', 'admin-1', 'admin')
+      ).rejects.toMatchObject({
+        extensions: { code: 'PROJECT_REQUEST_UNCLAIMED' },
+      })
+      expect(mockDbTransaction).not.toHaveBeenCalled()
     })
   })
 })

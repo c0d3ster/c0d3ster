@@ -18,8 +18,11 @@ import {
   CreateProjectRequestDocument,
   GetProjectRequestsDocument,
   useApproveProjectRequestMutation,
+  useClaimProjectRequestMutation,
   useCreateProjectRequestMutation,
+  useCreateProjectRequestOnBehalfMutation,
   useGetProjectRequestsQuery,
+  useResendProjectRequestClaimEmailMutation,
 } from '@/graphql/generated/graphql'
 import { apolloClient } from '@/libs/ApolloClient'
 
@@ -65,6 +68,34 @@ export const CREATE_PROJECT_REQUEST = gql`
   }
 `
 
+export const CREATE_PROJECT_REQUEST_ON_BEHALF = gql`
+  mutation CreateProjectRequestOnBehalf(
+    $input: CreateProjectRequestOnBehalfInput!
+  ) {
+    createProjectRequestOnBehalf(input: $input) {
+      id
+      projectName
+      contactEmail
+      status
+    }
+  }
+`
+
+export const RESEND_PROJECT_REQUEST_CLAIM_EMAIL = gql`
+  mutation ResendProjectRequestClaimEmail($id: ID!) {
+    resendProjectRequestClaimEmail(id: $id)
+  }
+`
+
+export const CLAIM_PROJECT_REQUEST = gql`
+  mutation ClaimProjectRequest($token: String!) {
+    claimProjectRequest(token: $token) {
+      projectRequestId
+      errorCode
+    }
+  }
+`
+
 export const INFER_PROJECT_DETAILS = gql`
   mutation InferProjectDetails($input: ProjectInferenceInput!) {
     inferProjectDetails(input: $input) {
@@ -103,6 +134,11 @@ export const useGetProjectRequestById = (id: string) =>
     { variables: { id } }
   )
 export const useCreateProjectRequest = () => useCreateProjectRequestMutation()
+export const useCreateProjectRequestOnBehalf = () =>
+  useCreateProjectRequestOnBehalfMutation()
+export const useResendProjectRequestClaimEmail = () =>
+  useResendProjectRequestClaimEmailMutation()
+export const useClaimProjectRequest = () => useClaimProjectRequestMutation()
 export const useInferProjectDetails = () =>
   useMutation<InferProjectDetailsMutation, InferProjectDetailsMutationVariables>(
     INFER_PROJECT_DETAILS

@@ -1,5 +1,7 @@
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
+import { randomBytes } from 'node:crypto'
+import { z } from 'zod'
 
 import type {
   ApproveProjectRequestInput,
@@ -8,16 +10,43 @@ import type {
 } from '@/graphql/schema'
 import type { ProjectRequestRecord } from '@/models'
 
+import { sendProjectRequestClaimEmail } from '@/emails'
 import { ProjectStatus } from '@/graphql/schema'
 import { db } from '@/libs/DB'
+import { logger } from '@/libs/Logger'
 import { getDefaultFeatures } from '@/libs/projectTypeFeatures'
 import { schemas } from '@/models'
 import { isAdminRole } from '@/utils'
+import { getBaseUrl } from '@/utils/Env'
 import {
   assertProjectNameAvailable,
   mapSlugConflict,
 } from '@/utils/ProjectName'
 import { normalizeProjectStatusInput } from '@/utils/ProjectStatus'
+
+const normalizeEmail = (email: string): string => email.trim().toLowerCase()
+
+const generateClaimToken = (): string => randomBytes(32).toString('base64url')
+
+const getClaimUrl = (token: string): string =>
+  `${getBaseUrl().replace(/\/$/, '')}/dashboard/claim/${token}`
+
+const parseContactEmail = (email: string): string => {
+  const result = z.email().safeParse(normalizeEmail(email))
+  if (!result.success) {
+    throw new GraphQLError('A valid client email is required', {
+      extensions: { code: 'INVALID_EMAIL' },
+    })
+  }
+  return result.data
+}
+
+const assertAdmin = (role?: string): void => {
+  if (isAdminRole(role)) return
+  throw new GraphQLError('Access denied', {
+    extensions: { code: 'FORBIDDEN' },
+  })
+}
 
 export class ProjectRequestService {
   async getProjectRequests(
@@ -265,6 +294,15 @@ export class ProjectRequestService {
       })
     }
 
+    // A project needs a client, so a request made on someone's behalf has to be claimed first
+    const clientId = request.userId
+    if (!clientId) {
+      throw new GraphQLError(
+        'The client has not claimed this project request yet',
+        { extensions: { code: 'PROJECT_REQUEST_UNCLAIMED' } }
+      )
+    }
+
     // Align with route: require 'in_review' (or agree on a single status)
     if (request.status !== ProjectStatus.InReview) {
       throw new GraphQLError('Project request must be in review to approve', {
@@ -302,7 +340,7 @@ export class ProjectRequestService {
         tx
           .insert(schemas.projects)
           .values({
-            clientId: request.userId,
+            clientId,
             requestId: id, // Link the project to its original request
             projectName: request.projectName,
             title: request.title ?? request.projectName,
@@ -398,6 +436,192 @@ export class ProjectRequestService {
     }
 
     return request
+  }
+
+  // Admin creates a request with no owner yet and emails the client a link to claim it
+  async createProjectRequestOnBehalf(
+    input: CreateProjectRequestInput,
+    clientEmail: string,
+    currentUserId: string,
+    currentUserRole: string
+  ): Promise<ProjectRequestRecord> {
+    assertAdmin(currentUserRole)
+    const contactEmail = parseContactEmail(clientEmail)
+    await assertProjectNameAvailable(input.projectName)
+
+    const [request] = await db
+      .insert(schemas.projectRequests)
+      .values({
+        userId: null,
+        contactEmail,
+        claimToken: generateClaimToken(),
+        createdBy: currentUserId,
+        projectName: input.projectName,
+        title: input.title ?? input.projectName,
+        overview: input.overview || null,
+        description: input.description,
+        projectType: input.projectType,
+        budget: input.budget,
+        timeline: input.timeline,
+        features: input.features,
+        contactPreference: input.contactPreference,
+        additionalInfo: input.additionalInfo,
+      })
+      .returning()
+
+    if (!request) {
+      throw new GraphQLError('Failed to create project request', {
+        extensions: { code: 'CREATION_FAILED' },
+      })
+    }
+
+    try {
+      await this.sendClaimEmail(request)
+    } catch (error) {
+      // Don't leave behind a request the client was never told about
+      await db
+        .delete(schemas.projectRequests)
+        .where(eq(schemas.projectRequests.id, request.id))
+      throw error
+    }
+
+    return request
+  }
+
+  // Resends the original link, so every email the client has received keeps working
+  async resendProjectRequestClaimEmail(
+    id: string,
+    currentUserRole: string
+  ): Promise<boolean> {
+    assertAdmin(currentUserRole)
+
+    const request = await db.query.projectRequests.findFirst({
+      where: eq(schemas.projectRequests.id, id),
+    })
+
+    if (!request) {
+      throw new GraphQLError('Project request not found', {
+        extensions: { code: 'PROJECT_REQUEST_NOT_FOUND' },
+      })
+    }
+
+    if (request.userId) {
+      throw new GraphQLError('Project request has already been claimed', {
+        extensions: { code: 'ALREADY_CLAIMED' },
+      })
+    }
+
+    await this.sendClaimEmail(request)
+    return true
+  }
+
+  // verifiedEmails are the signed-in user's verified Clerk addresses. The request only
+  // moves to their account when one of them matches the address it was sent to.
+  async claimProjectRequest(
+    token: string,
+    currentUserId: string,
+    verifiedEmails: string[]
+  ): Promise<ProjectRequestRecord> {
+    const request = await db.query.projectRequests.findFirst({
+      where: eq(schemas.projectRequests.claimToken, token),
+    })
+
+    if (!request) {
+      throw new GraphQLError('This link is not valid', {
+        extensions: { code: 'PROJECT_REQUEST_NOT_FOUND' },
+      })
+    }
+
+    // Opening the link again after claiming (or after auto-claim on sign up) just works
+    if (request.userId === currentUserId) return request
+
+    if (request.userId) {
+      throw new GraphQLError('This project request has already been claimed', {
+        extensions: { code: 'ALREADY_CLAIMED' },
+      })
+    }
+
+    const emails = verifiedEmails.map(normalizeEmail)
+    if (!request.contactEmail || !emails.includes(request.contactEmail)) {
+      throw new GraphQLError(
+        'Sign in with the email address this invite was sent to',
+        { extensions: { code: 'EMAIL_MISMATCH' } }
+      )
+    }
+
+    const [claimed] = await db
+      .update(schemas.projectRequests)
+      .set({ userId: currentUserId, claimedAt: new Date() })
+      .where(
+        and(
+          eq(schemas.projectRequests.id, request.id),
+          isNull(schemas.projectRequests.userId)
+        )
+      )
+      .returning()
+
+    if (!claimed) {
+      throw new GraphQLError('This project request has already been claimed', {
+        extensions: { code: 'ALREADY_CLAIMED' },
+      })
+    }
+
+    return claimed
+  }
+
+  // Runs when an account is created, so a client who signs up without the link still gets
+  // every request made for their verified email
+  async claimPendingProjectRequestsForUser(
+    userId: string,
+    verifiedEmails: string[]
+  ): Promise<number> {
+    const emails = [...new Set(verifiedEmails.map(normalizeEmail))]
+    if (emails.length === 0) return 0
+
+    const claimed = await db
+      .update(schemas.projectRequests)
+      .set({ userId, claimedAt: new Date() })
+      .where(
+        and(
+          isNull(schemas.projectRequests.userId),
+          inArray(sql`lower(${schemas.projectRequests.contactEmail})`, emails)
+        )
+      )
+      .returning({ id: schemas.projectRequests.id })
+
+    if (claimed.length > 0) {
+      logger.info('Auto-claimed project requests', {
+        userId,
+        count: claimed.length,
+      })
+    }
+
+    return claimed.length
+  }
+
+  private async sendClaimEmail(request: ProjectRequestRecord): Promise<void> {
+    if (!request.contactEmail || !request.claimToken) {
+      throw new GraphQLError('Project request has no client email to send to', {
+        extensions: { code: 'NOT_CLAIMABLE' },
+      })
+    }
+
+    try {
+      await sendProjectRequestClaimEmail({
+        projectName: request.projectName,
+        contactEmail: request.contactEmail,
+        claimUrl: getClaimUrl(request.claimToken),
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      logger.error('Project request claim email failed', {
+        projectRequestId: request.id,
+        message,
+      })
+      throw new GraphQLError(`Failed to send claim email: ${message}`, {
+        extensions: { code: 'CLAIM_EMAIL_ERROR' },
+      })
+    }
   }
 
   async getProjectRequestStatusUpdates(

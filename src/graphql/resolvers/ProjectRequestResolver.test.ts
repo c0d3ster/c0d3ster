@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ProjectRequestResolver } from '@/graphql/resolvers/ProjectRequestResolver'
@@ -266,6 +267,80 @@ describe('ProjectRequestResolver', () => {
       await expect(
         projectRequestResolver.rejectProjectRequest('request-1')
       ).rejects.toThrow('Access denied')
+    })
+  })
+
+  describe('createProjectRequestOnBehalf', () => {
+    it('requires admin and passes the client email separately', async () => {
+      const admin = createMockUser({ id: 'admin-1', role: 'admin' })
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(admin)
+      mockProjectRequestService.createProjectRequestOnBehalf.mockResolvedValue(
+        createMockProjectRequest()
+      )
+
+      await projectRequestResolver.createProjectRequestOnBehalf({
+        projectName: 'Store',
+        description: 'A store for a client that needs one',
+        projectType: ProjectType.Website,
+        clientEmail: 'client@example.com',
+      })
+
+      expect(mockUserService.checkPermission).toHaveBeenCalledWith(
+        admin,
+        UserRole.Admin
+      )
+      expect(
+        mockProjectRequestService.createProjectRequestOnBehalf
+      ).toHaveBeenCalledWith(
+        expect.not.objectContaining({ clientEmail: expect.anything() }),
+        'client@example.com',
+        'admin-1',
+        'admin'
+      )
+    })
+  })
+
+  describe('claimProjectRequest', () => {
+    beforeEach(() => {
+      mockUserService.getCurrentUserWithVerifiedEmails.mockResolvedValue({
+        user: createMockUser({ id: 'user-9' }),
+        verifiedEmails: ['client@example.com'],
+      })
+    })
+
+    it('returns the claimed request id', async () => {
+      mockProjectRequestService.claimProjectRequest.mockResolvedValue({
+        id: 'req-1',
+      })
+
+      const result = await projectRequestResolver.claimProjectRequest('tok')
+
+      expect(result).toEqual({ projectRequestId: 'req-1' })
+      expect(mockProjectRequestService.claimProjectRequest).toHaveBeenCalledWith(
+        'tok',
+        'user-9',
+        ['client@example.com']
+      )
+    })
+
+    it('returns known claim failures as an error code', async () => {
+      mockProjectRequestService.claimProjectRequest.mockRejectedValue(
+        new GraphQLError('nope', { extensions: { code: 'EMAIL_MISMATCH' } })
+      )
+
+      const result = await projectRequestResolver.claimProjectRequest('tok')
+
+      expect(result).toEqual({ errorCode: 'EMAIL_MISMATCH' })
+    })
+
+    it('rethrows unexpected errors', async () => {
+      mockProjectRequestService.claimProjectRequest.mockRejectedValue(
+        new Error('db down')
+      )
+
+      await expect(
+        projectRequestResolver.claimProjectRequest('tok')
+      ).rejects.toThrow('db down')
     })
   })
 })

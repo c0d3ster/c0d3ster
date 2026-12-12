@@ -1,3 +1,4 @@
+export * from './ClaimProjectRequest'
 export * from './FeatureList'
 export * from './ProjectRequestActions'
 export * from './ProjectRequestCard'
