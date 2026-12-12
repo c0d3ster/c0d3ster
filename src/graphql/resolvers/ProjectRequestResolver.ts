@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql'
 import {
   Arg,
   FieldResolver,
@@ -16,7 +17,9 @@ import type {
 
 import {
   ApproveProjectRequestInput,
+  ClaimProjectRequestResult,
   CreateProjectRequestInput,
+  CreateProjectRequestOnBehalfInput,
   ProjectInferenceInput,
   ProjectInferenceSuggestion,
   ProjectRequest,
@@ -26,6 +29,12 @@ import {
   UserRole,
 } from '@/graphql/schema'
 import { logger } from '@/libs/Logger'
+
+const CLAIM_ERROR_CODES = new Set([
+  'PROJECT_REQUEST_NOT_FOUND',
+  'ALREADY_CLAIMED',
+  'EMAIL_MISMATCH',
+])
 
 @Resolver(() => ProjectRequest)
 export class ProjectRequestResolver {
@@ -69,6 +78,58 @@ export class ProjectRequestResolver {
       input,
       currentUser.id
     )
+  }
+
+  @Mutation(() => ProjectRequest)
+  async createProjectRequestOnBehalf(
+    @Arg('input', () => CreateProjectRequestOnBehalfInput)
+    input: CreateProjectRequestOnBehalfInput
+  ) {
+    const currentUser = await this.userService.getCurrentUserWithAuth()
+    this.userService.checkPermission(currentUser, UserRole.Admin)
+
+    const { clientEmail, ...requestInput } = input
+    return await this.projectRequestService.createProjectRequestOnBehalf(
+      requestInput,
+      clientEmail,
+      currentUser.id,
+      currentUser.role
+    )
+  }
+
+  @Mutation(() => Boolean)
+  async resendProjectRequestClaimEmail(@Arg('id', () => ID) id: string) {
+    const currentUser = await this.userService.getCurrentUserWithAuth()
+    this.userService.checkPermission(currentUser, UserRole.Admin)
+
+    return await this.projectRequestService.resendProjectRequestClaimEmail(
+      id,
+      currentUser.role
+    )
+  }
+
+  @Mutation(() => ClaimProjectRequestResult)
+  async claimProjectRequest(
+    @Arg('token', () => String) token: string
+  ): Promise<ClaimProjectRequestResult> {
+    const { user, verifiedEmails } =
+      await this.userService.getCurrentUserWithVerifiedEmails()
+
+    try {
+      const request = await this.projectRequestService.claimProjectRequest(
+        token,
+        user.id,
+        verifiedEmails
+      )
+      return { projectRequestId: request.id }
+    } catch (error) {
+      const code =
+        error instanceof GraphQLError ? error.extensions.code : undefined
+      if (typeof code === 'string' && CLAIM_ERROR_CODES.has(code)) {
+        return { errorCode: code }
+      }
+      throw error
+    }
   }
 
   @Mutation(() => ProjectRequest)
@@ -179,6 +240,12 @@ export class ProjectRequestResolver {
       })
       return null
     }
+  }
+
+  @FieldResolver(() => String, { nullable: true })
+  claimedAt(@Root() parent: ProjectRequest) {
+    if (!parent.claimedAt) return null
+    return new Date(parent.claimedAt).toISOString()
   }
 
   @FieldResolver(() => String, { nullable: true })

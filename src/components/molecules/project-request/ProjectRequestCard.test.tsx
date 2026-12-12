@@ -11,6 +11,15 @@ import { createMockFullProjectRequest } from '@/tests/mocks'
 import { ProjectRequestCard } from './ProjectRequestCard'
 
 // Mock FeatureList component
+// ProjectRequestActions uses the resend claim email hook
+const mockResendClaimEmail = vi.fn()
+vi.mock('@/apiClients', () => ({
+  useResendProjectRequestClaimEmail: () => [
+    mockResendClaimEmail,
+    { loading: false },
+  ],
+}))
+
 vi.mock('@/components/molecules', () => ({
   FeatureList: ({
     features,
@@ -305,9 +314,41 @@ describe('ProjectRequestCard', () => {
 
     expect(
       screen.getByText((_, element) => {
-        return element?.textContent === 'Client: Unknown User ()'
+        return element?.textContent === 'Client: Unknown (pending claim)'
       })
     ).toBeInTheDocument()
+  })
+
+  it('shows the claim email and a resend button for an unclaimed request', () => {
+    const pendingRequest = {
+      ...mockProjectRequest,
+      user: null,
+      contactEmail: 'client@example.com',
+      status: ProjectStatus.InReview,
+    }
+
+    render(
+      <ProjectRequestCard
+        request={pendingRequest}
+        updateStatusAction={mockUpdateStatusAction}
+        approveAction={mockApproveAction}
+      />
+    )
+
+    expect(
+      screen.getByText((_, element) => {
+        return (
+          element?.textContent === 'Client: client@example.com (pending claim)'
+        )
+      })
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Resend Claim Email'))
+
+    expect(mockResendClaimEmail).toHaveBeenCalledWith({
+      variables: { id: pendingRequest.id },
+    })
+    expect(screen.getByText('Approve & Create Project')).toBeDisabled()
   })
 
   it('handles missing budget gracefully', () => {

@@ -10,6 +10,7 @@ import { Environment } from '@/graphql/schema'
 // Mock UserService
 export const createMockUserService = () => ({
   getCurrentUserWithAuth: vi.fn(),
+  getCurrentUserWithVerifiedEmails: vi.fn(),
   getUserById: vi.fn(),
   getUserByEmail: vi.fn(),
   getUsers: vi.fn(),
@@ -43,6 +44,10 @@ export const createMockProjectRequestService = () => ({
   approveProjectRequest: vi.fn(),
   rejectProjectRequest: vi.fn(),
   getProjectRequestStatusUpdates: vi.fn(),
+  createProjectRequestOnBehalf: vi.fn(),
+  resendProjectRequestClaimEmail: vi.fn(),
+  claimProjectRequest: vi.fn(),
+  claimPendingProjectRequestsForUser: vi.fn(),
 })
 
 // Mock InvoiceService
