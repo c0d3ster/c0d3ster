@@ -37,6 +37,12 @@ export enum CalendarSyncStatus {
   Synced = 'Synced'
 }
 
+export type ClaimProjectRequestResult = {
+  readonly __typename?: 'ClaimProjectRequestResult';
+  readonly errorCode?: Maybe<Scalars['String']['output']>;
+  readonly projectRequestId?: Maybe<Scalars['ID']['output']>;
+};
+
 export type ContactFormInput = {
   readonly email: Scalars['String']['input'];
   readonly message: Scalars['String']['input'];
@@ -71,6 +77,20 @@ export type CreateInvoiceInput = {
 export type CreateProjectRequestInput = {
   readonly additionalInfo?: InputMaybe<Scalars['String']['input']>;
   readonly budget?: InputMaybe<Scalars['Float']['input']>;
+  readonly contactPreference?: InputMaybe<Scalars['String']['input']>;
+  readonly description: Scalars['String']['input'];
+  readonly features?: InputMaybe<ReadonlyArray<ProjectFeature>>;
+  readonly overview?: InputMaybe<Scalars['String']['input']>;
+  readonly projectName: Scalars['String']['input'];
+  readonly projectType: ProjectType;
+  readonly timeline?: InputMaybe<Scalars['String']['input']>;
+  readonly title?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type CreateProjectRequestOnBehalfInput = {
+  readonly additionalInfo?: InputMaybe<Scalars['String']['input']>;
+  readonly budget?: InputMaybe<Scalars['Float']['input']>;
+  readonly clientEmail: Scalars['String']['input'];
   readonly contactPreference?: InputMaybe<Scalars['String']['input']>;
   readonly description: Scalars['String']['input'];
   readonly features?: InputMaybe<ReadonlyArray<ProjectFeature>>;
@@ -333,8 +353,10 @@ export type Mutation = {
   readonly approveProjectRequest: Scalars['String']['output'];
   readonly assignProject: Project;
   readonly cancelInvoice: Invoice;
+  readonly claimProjectRequest: ClaimProjectRequestResult;
   readonly createInvoice: Invoice;
   readonly createProjectRequest: ProjectRequest;
+  readonly createProjectRequestOnBehalf: ProjectRequest;
   readonly deleteFile: Scalars['Boolean']['output'];
   readonly finalizeProjectFileUpload: File;
   readonly finalizeProjectLogoUpload: Scalars['String']['output'];
@@ -344,6 +366,7 @@ export type Mutation = {
   readonly rejectProjectRequest: Scalars['String']['output'];
   readonly requestProjectFileUpload: ProjectFileUploadResult;
   readonly requestProjectLogoUpload: ProjectLogoUploadResult;
+  readonly resendProjectRequestClaimEmail: Scalars['Boolean']['output'];
   readonly scheduleLeadFollowUp: LeadFollowUpResult;
   readonly sendInvoice: Invoice;
   readonly setLeadStatus: Lead;
@@ -375,6 +398,11 @@ export type MutationCancelInvoiceArgs = {
 };
 
 
+export type MutationClaimProjectRequestArgs = {
+  token: Scalars['String']['input'];
+};
+
+
 export type MutationCreateInvoiceArgs = {
   input: CreateInvoiceInput;
 };
@@ -382,6 +410,11 @@ export type MutationCreateInvoiceArgs = {
 
 export type MutationCreateProjectRequestArgs = {
   input: CreateProjectRequestInput;
+};
+
+
+export type MutationCreateProjectRequestOnBehalfArgs = {
+  input: CreateProjectRequestOnBehalfInput;
 };
 
 
@@ -437,6 +470,11 @@ export type MutationRequestProjectLogoUploadArgs = {
   fileName: Scalars['String']['input'];
   fileSize: Scalars['Int']['input'];
   projectId: Scalars['ID']['input'];
+};
+
+
+export type MutationResendProjectRequestClaimEmailArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -630,6 +668,8 @@ export type ProjectRequest = {
   readonly __typename?: 'ProjectRequest';
   readonly additionalInfo?: Maybe<Scalars['String']['output']>;
   readonly budget?: Maybe<Scalars['Float']['output']>;
+  readonly claimedAt?: Maybe<Scalars['String']['output']>;
+  readonly contactEmail?: Maybe<Scalars['String']['output']>;
   readonly contactPreference?: Maybe<Scalars['String']['output']>;
   readonly createdAt: Scalars['String']['output'];
   readonly description: Scalars['String']['output'];
@@ -929,7 +969,7 @@ export type SubmitContactFormMutation = { readonly __typename?: 'Mutation', read
 export type GetMyDashboardQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type GetMyDashboardQuery = { readonly __typename?: 'Query', readonly myDashboard: { readonly __typename?: 'UserDashboard', readonly summary: { readonly __typename?: 'ProjectSummary', readonly totalProjects: number, readonly activeProjects: number, readonly completedProjects: number, readonly totalRequests: number, readonly pendingReviewRequests: number, readonly inReviewRequests: number }, readonly projects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly projectRequests: ReadonlyArray<{ readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly availableProjects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly priority?: ProjectPriority | null, readonly internalNotes?: string | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly updatedAt: string, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly assignedProjects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }> } };
+export type GetMyDashboardQuery = { readonly __typename?: 'Query', readonly myDashboard: { readonly __typename?: 'UserDashboard', readonly summary: { readonly __typename?: 'ProjectSummary', readonly totalProjects: number, readonly activeProjects: number, readonly completedProjects: number, readonly totalRequests: number, readonly pendingReviewRequests: number, readonly inReviewRequests: number }, readonly projects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly projectRequests: ReadonlyArray<{ readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly availableProjects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly priority?: ProjectPriority | null, readonly internalNotes?: string | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly updatedAt: string, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }>, readonly assignedProjects: ReadonlyArray<{ readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }> } };
 
 export type RequestProjectLogoUploadMutationVariables = Exact<{
   projectId: Scalars['ID']['input'];
@@ -1001,9 +1041,9 @@ export type UserDisplayFragment = { readonly __typename?: 'User', readonly id: s
 
 export type ProjectDisplayFragment = { readonly __typename?: 'Project', readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string };
 
-export type ProjectRequestDisplayFragment = { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null };
+export type ProjectRequestDisplayFragment = { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null };
 
-export type DashboardProjectFragment = { readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null };
+export type DashboardProjectFragment = { readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null };
 
 export type GetMyInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1164,7 +1204,7 @@ export type AssignProjectMutationVariables = Exact<{
 }>;
 
 
-export type AssignProjectMutation = { readonly __typename?: 'Mutation', readonly assignProject: { readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } };
+export type AssignProjectMutation = { readonly __typename?: 'Mutation', readonly assignProject: { readonly __typename?: 'Project', readonly budget?: number | null, readonly progressPercentage?: number | null, readonly startDate?: string | null, readonly estimatedCompletionDate?: string | null, readonly actualCompletionDate?: string | null, readonly internalNotes?: string | null, readonly updatedAt: string, readonly stagingUrl?: string | null, readonly requestId?: string | null, readonly id: string, readonly title?: string | null, readonly projectName: string, readonly description: string, readonly overview?: string | null, readonly projectType: ProjectType, readonly status: ProjectStatus, readonly techStack?: ReadonlyArray<string> | null, readonly featured: boolean, readonly logo?: string | null, readonly liveUrl?: string | null, readonly repositoryUrl?: string | null, readonly createdAt: string, readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null, readonly client?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null, readonly developer?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } };
 
 export type ProvisionProjectRepoMutationVariables = Exact<{
   projectId: Scalars['ID']['input'];
@@ -1187,14 +1227,14 @@ export type UpdateProjectStatusMutation = { readonly __typename?: 'Mutation', re
 export type GetProjectRequestsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type GetProjectRequestsQuery = { readonly __typename?: 'Query', readonly projectRequests: ReadonlyArray<{ readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }> };
+export type GetProjectRequestsQuery = { readonly __typename?: 'Query', readonly projectRequests: ReadonlyArray<{ readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null }> };
 
 export type GetProjectRequestByIdQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type GetProjectRequestByIdQuery = { readonly __typename?: 'Query', readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null };
+export type GetProjectRequestByIdQuery = { readonly __typename?: 'Query', readonly projectRequest?: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly contactEmail?: string | null, readonly claimedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly statusUpdates: ReadonlyArray<{ readonly __typename?: 'StatusUpdate', readonly id: string, readonly newStatus: ProjectStatus, readonly updateMessage: string, readonly createdAt: string }>, readonly user?: { readonly __typename?: 'User', readonly id: string, readonly firstName?: string | null, readonly lastName?: string | null, readonly email: string } | null } | null };
 
 export type CreateProjectRequestMutationVariables = Exact<{
   input: CreateProjectRequestInput;
@@ -1202,6 +1242,27 @@ export type CreateProjectRequestMutationVariables = Exact<{
 
 
 export type CreateProjectRequestMutation = { readonly __typename?: 'Mutation', readonly createProjectRequest: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly title?: string | null, readonly overview?: string | null, readonly description: string, readonly projectType: ProjectType, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly contactPreference?: string | null, readonly additionalInfo?: string | null, readonly status: ProjectStatus, readonly createdAt: string, readonly updatedAt: string } };
+
+export type CreateProjectRequestOnBehalfMutationVariables = Exact<{
+  input: CreateProjectRequestOnBehalfInput;
+}>;
+
+
+export type CreateProjectRequestOnBehalfMutation = { readonly __typename?: 'Mutation', readonly createProjectRequestOnBehalf: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly projectName: string, readonly contactEmail?: string | null, readonly status: ProjectStatus } };
+
+export type ResendProjectRequestClaimEmailMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type ResendProjectRequestClaimEmailMutation = { readonly __typename?: 'Mutation', readonly resendProjectRequestClaimEmail: boolean };
+
+export type ClaimProjectRequestMutationVariables = Exact<{
+  token: Scalars['String']['input'];
+}>;
+
+
+export type ClaimProjectRequestMutation = { readonly __typename?: 'Mutation', readonly claimProjectRequest: { readonly __typename?: 'ClaimProjectRequestResult', readonly projectRequestId?: string | null, readonly errorCode?: string | null } };
 
 export type InferProjectDetailsMutationVariables = Exact<{
   input: ProjectInferenceInput;
@@ -1284,6 +1345,8 @@ export const ProjectRequestDisplayFragmentDoc = gql`
   features
   additionalInfo
   status
+  contactEmail
+  claimedAt
   statusUpdates {
     id
     newStatus
@@ -2866,6 +2929,98 @@ export function useCreateProjectRequestMutation(baseOptions?: ApolloReactHooks.M
         return ApolloReactHooks.useMutation<CreateProjectRequestMutation, CreateProjectRequestMutationVariables>(CreateProjectRequestDocument, options);
       }
 export type CreateProjectRequestMutationHookResult = ReturnType<typeof useCreateProjectRequestMutation>;
+export const CreateProjectRequestOnBehalfDocument = gql`
+    mutation CreateProjectRequestOnBehalf($input: CreateProjectRequestOnBehalfInput!) {
+  createProjectRequestOnBehalf(input: $input) {
+    id
+    projectName
+    contactEmail
+    status
+  }
+}
+    `;
+
+/**
+ * __useCreateProjectRequestOnBehalfMutation__
+ *
+ * To run a mutation, you first call `useCreateProjectRequestOnBehalfMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateProjectRequestOnBehalfMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createProjectRequestOnBehalfMutation, { data, loading, error }] = useCreateProjectRequestOnBehalfMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useCreateProjectRequestOnBehalfMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<CreateProjectRequestOnBehalfMutation, CreateProjectRequestOnBehalfMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<CreateProjectRequestOnBehalfMutation, CreateProjectRequestOnBehalfMutationVariables>(CreateProjectRequestOnBehalfDocument, options);
+      }
+export type CreateProjectRequestOnBehalfMutationHookResult = ReturnType<typeof useCreateProjectRequestOnBehalfMutation>;
+export const ResendProjectRequestClaimEmailDocument = gql`
+    mutation ResendProjectRequestClaimEmail($id: ID!) {
+  resendProjectRequestClaimEmail(id: $id)
+}
+    `;
+
+/**
+ * __useResendProjectRequestClaimEmailMutation__
+ *
+ * To run a mutation, you first call `useResendProjectRequestClaimEmailMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useResendProjectRequestClaimEmailMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [resendProjectRequestClaimEmailMutation, { data, loading, error }] = useResendProjectRequestClaimEmailMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useResendProjectRequestClaimEmailMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<ResendProjectRequestClaimEmailMutation, ResendProjectRequestClaimEmailMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<ResendProjectRequestClaimEmailMutation, ResendProjectRequestClaimEmailMutationVariables>(ResendProjectRequestClaimEmailDocument, options);
+      }
+export type ResendProjectRequestClaimEmailMutationHookResult = ReturnType<typeof useResendProjectRequestClaimEmailMutation>;
+export const ClaimProjectRequestDocument = gql`
+    mutation ClaimProjectRequest($token: String!) {
+  claimProjectRequest(token: $token) {
+    projectRequestId
+    errorCode
+  }
+}
+    `;
+
+/**
+ * __useClaimProjectRequestMutation__
+ *
+ * To run a mutation, you first call `useClaimProjectRequestMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useClaimProjectRequestMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [claimProjectRequestMutation, { data, loading, error }] = useClaimProjectRequestMutation({
+ *   variables: {
+ *      token: // value for 'token'
+ *   },
+ * });
+ */
+export function useClaimProjectRequestMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<ClaimProjectRequestMutation, ClaimProjectRequestMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<ClaimProjectRequestMutation, ClaimProjectRequestMutationVariables>(ClaimProjectRequestDocument, options);
+      }
+export type ClaimProjectRequestMutationHookResult = ReturnType<typeof useClaimProjectRequestMutation>;
 export const InferProjectDetailsDocument = gql`
     mutation InferProjectDetails($input: ProjectInferenceInput!) {
   inferProjectDetails(input: $input) {

@@ -21,8 +21,10 @@ vi.mock('next/navigation', () => ({
 // Mock the API client
 const mockCreateProjectRequest = vi.fn()
 const mockInferProjectDetails = vi.fn()
+const mockCreateProjectRequestOnBehalf = vi.fn()
 vi.mock('@/apiClients', () => ({
   useCreateProjectRequest: () => [mockCreateProjectRequest],
+  useCreateProjectRequestOnBehalf: () => [mockCreateProjectRequestOnBehalf],
   useInferProjectDetails: () => [mockInferProjectDetails, { loading: false }],
 }))
 
@@ -542,6 +544,62 @@ describe('ProjectRequestForm', () => {
         expect(
           screen.getByRole('button', { name: 'SUBMIT REQUEST' })
         ).toBeInTheDocument()
+      })
+    })
+  })
+
+  describe('on behalf of a client', () => {
+    const fillStepOne = (email: string) => {
+      fireEvent.change(screen.getByLabelText('CLIENT EMAIL *'), {
+        target: { value: email },
+      })
+      fireEvent.change(screen.getByLabelText('PROJECT NAME *'), {
+        target: { value: 'My Store' },
+      })
+      fireEvent.change(screen.getByLabelText('DESCRIPTION *'), {
+        target: { value: LONG_DESCRIPTION },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'REVIEW REQUEST' }))
+    }
+
+    it('requires a valid client email before calling the model', async () => {
+      render(<ProjectRequestForm onBehalf />)
+
+      fillStepOne('not-an-email')
+
+      expect(
+        await screen.findByText('Enter a valid client email')
+      ).toBeInTheDocument()
+      expect(mockInferProjectDetails).not.toHaveBeenCalled()
+    })
+
+    it('creates the request for the client and opens it', async () => {
+      mockInferProjectDetails.mockResolvedValue(suggestion)
+      mockCreateProjectRequestOnBehalf.mockResolvedValue({
+        data: { createProjectRequestOnBehalf: { id: 'req-9' } },
+      })
+
+      render(<ProjectRequestForm onBehalf />)
+
+      fillStepOne(' client@example.com ')
+      await screen.findByLabelText('TITLE')
+      fireEvent.click(screen.getByRole('button', { name: 'SUBMIT REQUEST' }))
+
+      await waitFor(() => {
+        expect(mockCreateProjectRequestOnBehalf).toHaveBeenCalledWith({
+          variables: {
+            input: expect.objectContaining({
+              projectName: 'My Store',
+              clientEmail: 'client@example.com',
+            }),
+          },
+        })
+      })
+
+      expect(mockCreateProjectRequest).not.toHaveBeenCalled()
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/dashboard/project-requests/req-9')
       })
     })
   })

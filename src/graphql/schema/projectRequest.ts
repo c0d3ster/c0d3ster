@@ -58,6 +58,13 @@ export class ProjectRequest {
   @Field(() => ID, { nullable: true })
   reviewerId?: string
 
+  // Where the claim email went, for requests an admin created on someone's behalf
+  @Field(() => String, { nullable: true })
+  contactEmail?: string
+
+  @Field(() => String, { nullable: true })
+  claimedAt?: string
+
   // These will be resolved by field resolvers
   @Field(() => User, { nullable: true })
   user?: User
@@ -97,6 +104,23 @@ export class CreateProjectRequestInput {
 
   @Field(() => String, { nullable: true })
   additionalInfo?: string
+}
+
+@InputType('CreateProjectRequestOnBehalfInput')
+export class CreateProjectRequestOnBehalfInput extends CreateProjectRequestInput {
+  @Field(() => String)
+  clientEmail!: string
+}
+
+// Claim failures are returned rather than thrown because production masks GraphQL errors,
+// and the claim page needs to tell an email mismatch apart from a bad link
+@ObjectType('ClaimProjectRequestResult')
+export class ClaimProjectRequestResult {
+  @Field(() => ID, { nullable: true })
+  projectRequestId?: string
+
+  @Field(() => String, { nullable: true })
+  errorCode?: string
 }
 
 @InputType('ProjectInferenceInput')

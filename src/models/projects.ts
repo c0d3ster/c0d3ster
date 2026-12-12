@@ -30,9 +30,17 @@ export const projectRequests = pgTable(
   'project_requests',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    // Null until a request an admin created on someone's behalf is claimed
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'cascade',
+    }),
+    // Set when an admin creates the request on someone's behalf
+    contactEmail: varchar('contact_email', { length: 255 }),
+    claimToken: varchar('claim_token', { length: 64 }),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    claimedAt: timestamp('claimed_at'),
     projectName: varchar('project_name', { length: 255 }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     overview: text('overview'),
@@ -58,6 +66,13 @@ export const projectRequests = pgTable(
     userIdIdx: index('idx_project_requests_user_id').on(table.userId),
     reviewedByIdx: index('idx_project_requests_reviewed_by').on(
       table.reviewedBy
+    ),
+    createdByIdx: index('idx_project_requests_created_by').on(table.createdBy),
+    claimTokenIdx: uniqueIndex('uq_project_requests_claim_token').on(
+      table.claimToken
+    ),
+    contactEmailIdx: index('idx_project_requests_contact_email').on(
+      sql`lower(${table.contactEmail})`
     ),
   })
 )

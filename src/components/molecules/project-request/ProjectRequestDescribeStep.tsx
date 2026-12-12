@@ -19,6 +19,8 @@ type ProjectRequestDescribeStepProps = {
   registerField: RegisterField
   onChange: (field: 'projectName' | 'description', value: string) => void
   onCancel: () => void
+  // Set when an admin is creating the request on a client's behalf
+  clientEmail?: { value: string; error?: string; onChange: (value: string) => void }
 }
 
 // Step 1: just a name and a description. The Next button (a form submit) runs the
@@ -30,15 +32,40 @@ export const ProjectRequestDescribeStep = ({
   registerField,
   onChange,
   onCancel,
+  clientEmail,
 }: ProjectRequestDescribeStepProps): React.ReactElement => (
   <div className='space-y-2'>
     <h3 className='mb-1 font-mono text-lg font-bold text-green-400'>
-      TELL US ABOUT YOUR PROJECT
+      {clientEmail ? 'TELL US ABOUT THE PROJECT' : 'TELL US ABOUT YOUR PROJECT'}
     </h3>
     <p className='mb-4 font-mono text-sm text-green-300/70'>
       Start with a name and a description. We will suggest a project type,
       title, and features for you to review on the next step.
     </p>
+
+    {clientEmail && (
+      <div>
+        <label htmlFor='clientEmail' className={labelClassName}>
+          CLIENT EMAIL *
+        </label>
+        <input
+          id='clientEmail'
+          ref={registerField('clientEmail')}
+          // Text, not email: the browser's built-in check would block our own message
+          type='text'
+          inputMode='email'
+          autoComplete='off'
+          value={clientEmail.value}
+          onChange={(e) => clientEmail.onChange(e.target.value)}
+          className={inputClassName}
+          placeholder='client@example.com'
+        />
+        <p className='mt-1 font-mono text-xs text-green-300/60'>
+          They get an email with a link to add this request to their account.
+        </p>
+        <FieldError error={clientEmail.error} />
+      </div>
+    )}
 
     <div>
       <label htmlFor='projectName' className={labelClassName}>
@@ -77,7 +104,11 @@ export const ProjectRequestDescribeStep = ({
         CANCEL
       </Button>
       <Button type='submit' disabled={isAnalyzing}>
-        {isAnalyzing ? 'ANALYZING...' : 'REVIEW YOUR REQUEST'}
+        {isAnalyzing
+          ? 'ANALYZING...'
+          : clientEmail
+            ? 'REVIEW REQUEST'
+            : 'REVIEW YOUR REQUEST'}
       </Button>
     </div>
   </div>

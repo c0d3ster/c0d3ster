@@ -4,12 +4,16 @@ import { useState } from 'react'
 
 import type { ApproveProjectRequestInput } from '@/graphql/generated/graphql'
 
+import { useResendProjectRequestClaimEmail } from '@/apiClients'
 import { ProjectPriority, ProjectStatus } from '@/graphql/generated/graphql'
+import { Toast } from '@/libs/Toast'
 
 type ProjectRequestActionsProps = {
   requestId: string
   status?: string | null
   budget?: number | null
+  // Where the claim email went, while a request made on a client's behalf is unclaimed
+  pendingClaimEmail?: string | null
   updateStatusAction: (
     requestId: string,
     status: ProjectStatus,
@@ -26,10 +30,23 @@ export const ProjectRequestActions = ({
   requestId,
   status,
   budget,
+  pendingClaimEmail,
   updateStatusAction,
   approveAction,
 }: ProjectRequestActionsProps): React.ReactElement => {
   const [isUpdating, setIsUpdating] = useState(false)
+  const [resendClaimEmail, { loading: isResending }] =
+    useResendProjectRequestClaimEmail()
+
+  const handleResendClaimEmail = async (): Promise<void> => {
+    try {
+      await resendClaimEmail({ variables: { id: requestId } })
+      Toast.success(`Claim email resent to ${pendingClaimEmail}`)
+    } catch (error) {
+      Toast.error('Failed to resend claim email')
+      console.error('Resend claim email error:', error)
+    }
+  }
   const [showApprovalForm, setShowApprovalForm] = useState(false)
   const [approvalData, setApprovalData] = useState<ApproveProjectRequestInput>({
     startDate: new Date().toISOString().split('T')[0],
@@ -69,6 +86,17 @@ export const ProjectRequestActions = ({
     <>
       {/* Action Buttons */}
       <div className='relative z-10 flex flex-wrap gap-2'>
+        {pendingClaimEmail && (
+          <button
+            type='button'
+            onClick={handleResendClaimEmail}
+            disabled={isResending}
+            className='rounded border border-purple-400/30 bg-purple-400/10 px-4 py-2 font-mono text-sm text-purple-400 transition-all duration-300 hover:bg-purple-400 hover:text-black disabled:opacity-50'
+          >
+            {isResending ? 'Sending...' : 'Resend Claim Email'}
+          </button>
+        )}
+
         {status === ProjectStatus.Requested && (
           <button
             type='button'
@@ -85,7 +113,12 @@ export const ProjectRequestActions = ({
             <button
               type='button'
               onClick={() => setShowApprovalForm(true)}
-              disabled={isUpdating}
+              disabled={isUpdating || Boolean(pendingClaimEmail)}
+              title={
+                pendingClaimEmail
+                  ? 'The client needs to claim this request first'
+                  : undefined
+              }
               className='rounded border border-green-400/30 bg-green-400/10 px-4 py-2 font-mono text-sm text-green-400 transition-all duration-300 hover:bg-green-400 hover:text-black disabled:opacity-50'
             >
               Approve & Create Project

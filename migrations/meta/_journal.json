@@ -225,6 +225,13 @@
       "when": 1796760420996,
       "tag": "0031_add_lead_follow_ups_and_closed_statuses",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797101385724,
+      "tag": "0032_add_project_request_claims",
+      "breakpoints": true
     }
   ]
 }

@@ -127,13 +127,23 @@ export const DashboardContent = () => {
         <h3 className='mb-4 font-mono text-lg font-bold text-green-400'>
           QUICK ACTIONS
         </h3>
-        <div className='grid gap-3 md:grid-cols-2'>
+        <div
+          className={`grid gap-3 ${isAdmin ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
+        >
           <Link
             href='/dashboard/request-project'
             className='block rounded border border-green-400/30 bg-green-400/10 px-4 py-3 text-center font-mono text-sm font-bold text-green-400 transition-all duration-300 hover:bg-green-400 hover:text-black'
           >
             ➕ REQUEST PROJECT
           </Link>
+          {isAdmin && (
+            <Link
+              href='/dashboard/request-project/for-client'
+              className='block rounded border border-purple-400/30 bg-purple-400/10 px-4 py-3 text-center font-mono text-sm font-bold text-purple-400 transition-all duration-300 hover:bg-purple-400 hover:text-black'
+            >
+              ✉️ REQUEST FOR CLIENT
+            </Link>
+          )}
           <Link
             href='/dashboard/user-profile'
             className='block rounded border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-center font-mono text-sm font-bold text-blue-400 transition-all duration-300 hover:bg-blue-400 hover:text-black'

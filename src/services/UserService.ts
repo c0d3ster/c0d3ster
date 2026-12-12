@@ -1,6 +1,6 @@
 import type { SQL } from 'drizzle-orm'
 
-import { auth } from '@clerk/nextjs/server'
+import { auth, clerkClient } from '@clerk/nextjs/server'
 import { and, desc, eq, ne } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 
@@ -32,6 +32,55 @@ export class UserService {
     }
 
     return user
+  }
+
+  // For flows that can land right after sign up, before the Clerk webhook has created the
+  // user row: creates it if missing and returns the user's verified email addresses
+  async getCurrentUserWithVerifiedEmails(): Promise<{
+    user: UserRecord
+    verifiedEmails: string[]
+  }> {
+    const { userId: clerkId } = await auth()
+    if (!clerkId) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      })
+    }
+
+    const client = await clerkClient()
+    const clerkUser = await client.users.getUser(clerkId)
+    const verifiedEmails = clerkUser.emailAddresses
+      .filter(({ verification }) => verification?.status === 'verified')
+      .map(({ emailAddress }) => emailAddress)
+
+    const primaryEmail =
+      clerkUser.primaryEmailAddress?.emailAddress ??
+      clerkUser.emailAddresses[0]?.emailAddress
+    if (primaryEmail) {
+      await db
+        .insert(schemas.users)
+        .values({
+          clerkId,
+          email: primaryEmail,
+          firstName: clerkUser.firstName || null,
+          lastName: clerkUser.lastName || null,
+          avatarUrl: clerkUser.imageUrl || null,
+        })
+        // Also skips an email clash with another row, which then surfaces as USER_NOT_FOUND
+        .onConflictDoNothing()
+    }
+
+    const user = await db.query.users.findFirst({
+      where: eq(schemas.users.clerkId, clerkId),
+    })
+
+    if (!user) {
+      throw new GraphQLError('User not found', {
+        extensions: { code: 'USER_NOT_FOUND' },
+      })
+    }
+
+    return { user, verifiedEmails }
   }
 
   async getCurrentUser(clerkId: string) {
