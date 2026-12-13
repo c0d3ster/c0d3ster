@@ -104,11 +104,42 @@ export class LeadSiteImage {
   kind!: string
 }
 
+@ObjectType('LeadSiteSocial')
+export class LeadSiteSocial {
+  @Field(() => String)
+  platform!: string
+
+  @Field(() => String)
+  url!: string
+}
+
+// CSS colors as the site declared them
+@ObjectType('LeadBrandColors')
+export class LeadBrandColors {
+  @Field(() => String)
+  primary!: string
+
+  @Field(() => String, { nullable: true })
+  secondary?: string | null
+
+  @Field(() => String, { nullable: true })
+  accent?: string | null
+
+  @Field(() => String, { nullable: true })
+  background?: string | null
+
+  @Field(() => String, { nullable: true })
+  text?: string | null
+}
+
 // The parts of the-modernizer's LeadSiteContent the UI reads; the column holds all of it
 @ObjectType('LeadSiteContent')
 export class LeadSiteContent {
   @Field(() => String)
   siteName!: string
+
+  @Field(() => String, { nullable: true })
+  tagline?: string | null
 
   @Field(() => String, { nullable: true })
   headline?: string | null
@@ -127,6 +158,15 @@ export class LeadSiteContent {
 
   @Field(() => [LeadSiteImage])
   images!: LeadSiteImage[]
+
+  @Field(() => LeadBrandColors, { nullable: true })
+  brandColors?: LeadBrandColors | null
+
+  @Field(() => [LeadSiteSocial])
+  socials!: LeadSiteSocial[]
+
+  @Field(() => String, { nullable: true })
+  hours?: string | null
 }
 
 @ObjectType('Lead')
@@ -202,6 +242,14 @@ export class Lead {
   // Up to 32KB each, so the list query leaves it out
   @Field(() => LeadSiteContent, { nullable: true })
   siteContent?: LeadSiteContent | null
+
+  // Admin-only file; the lead query resolves screenshotUrl from it
+  @Field(() => ID, { nullable: true })
+  screenshotFileId?: string | null
+
+  // Presigned R2 URL, valid for an hour. Resolved per lead, so the list query leaves it out
+  @Field(() => String, { nullable: true })
+  screenshotUrl?: string | null
 
   @Field(() => LeadStatus)
   status!: LeadStatus

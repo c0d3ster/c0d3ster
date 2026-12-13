@@ -152,6 +152,20 @@ describe('LeadResolver', () => {
       })
     })
 
+    it('screenshotUrl resolves a presigned URL from the screenshot file', async () => {
+      leadService.getScreenshotUrl.mockResolvedValue('https://r2.example.com/shot.webp?sig=1')
+      leadService.getLead.mockResolvedValue(
+        createMockLead({ screenshotFileId: 'file-1' })
+      )
+      const lead = await resolver.lead('lead-1')
+
+      expect(lead.screenshotFileId).toBe('file-1')
+      await expect(resolver.screenshotUrl(lead)).resolves.toBe(
+        'https://r2.example.com/shot.webp?sig=1'
+      )
+      expect(leadService.getScreenshotUrl).toHaveBeenCalledWith('file-1')
+    })
+
     it('leads without a filter asks for everything', async () => {
       leadService.getLeads.mockResolvedValue([])
 

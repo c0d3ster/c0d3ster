@@ -11,7 +11,6 @@ describe('getConversionImages', () => {
 
   it('preselects the logo and first hero, then offers photos as gallery images', () => {
     const images = getConversionImages({
-      siteName: 'Alpha',
       logoUrl: 'https://a.example.com/logo.png',
       heroCandidates: ['https://a.example.com/h1.jpg', 'https://a.example.com/h2.jpg'],
       images: [

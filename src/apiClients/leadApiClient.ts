@@ -153,13 +153,18 @@ export const SYNC_LEAD_FOLLOW_UP = gql`
   }
 `
 
-// Only the parts the Convert dialog shows; the list query leaves site content out
+// What the detail sheet's site panel and the Convert dialog show; the list query leaves it out
 export const GET_LEAD_SITE_CONTENT = gql`
   query GetLeadSiteContent($leadId: ID!) {
     lead(leadId: $leadId) {
       id
+      hasLogo
+      screenshotUrl
       siteContent {
         siteName
+        tagline
+        headline
+        about
         logoUrl
         heroCandidates
         images {
@@ -167,6 +172,18 @@ export const GET_LEAD_SITE_CONTENT = gql`
           alt
           kind
         }
+        brandColors {
+          primary
+          secondary
+          accent
+          background
+          text
+        }
+        socials {
+          platform
+          url
+        }
+        hours
       }
     }
   }

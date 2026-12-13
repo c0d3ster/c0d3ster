@@ -27,6 +27,12 @@ import {
 } from './leadMapUtils'
 import { LeadRunSummary } from './LeadRunSummary'
 
+// Only loaded once a sheet opens; it fetches the lead's site content and screenshot URL
+const LeadSiteMedia = dynamic(
+  () => import('./LeadSiteMedia').then((mod) => mod.LeadSiteMedia),
+  { ssr: false }
+)
+
 // MapLibre needs a browser (WebGL), so the map never renders on the server
 const LeadMap = dynamic(
   async (): Promise<(typeof import('./LeadMap'))['LeadMap']> =>
@@ -184,6 +190,7 @@ const LeadExplorer = ({
               }
               onClose={closeSheet}
               autoSyncCalendar={autoSyncCalendar}
+              media={<LeadSiteMedia leadId={selectedLead.id} />}
               actions={<LeadConvertAction lead={selectedLead} />}
             />
           )}

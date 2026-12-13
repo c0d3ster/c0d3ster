@@ -2,8 +2,10 @@ import type { GetLeadSiteContentQuery } from '@/graphql/generated/graphql'
 
 import { FilePlacement } from '@/graphql/generated/graphql'
 
-type SiteContent = NonNullable<
-  NonNullable<GetLeadSiteContentQuery['lead']>['siteContent']
+// Only the image fields; the query also carries text the sheet shows
+type SiteContent = Pick<
+  NonNullable<NonNullable<GetLeadSiteContentQuery['lead']>['siteContent']>,
+  'logoUrl' | 'heroCandidates' | 'images'
 >
 
 type ConversionImage ={
