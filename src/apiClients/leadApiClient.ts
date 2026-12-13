@@ -2,9 +2,13 @@ import { useMutation, useQuery } from '@apollo/client/react'
 import { gql } from 'graphql-tag'
 
 import type {
+  ConvertLeadToProjectRequestMutation,
+  ConvertLeadToProjectRequestMutationVariables,
   GetDiscoveryRunsQuery,
   GetLeadActivityQuery,
   GetLeadActivityQueryVariables,
+  GetLeadSiteContentQuery,
+  GetLeadSiteContentQueryVariables,
   GetLeadsQuery,
   GetLeadsQueryVariables,
   ScheduleLeadFollowUpMutation,
@@ -148,6 +152,58 @@ export const SYNC_LEAD_FOLLOW_UP = gql`
     }
   }
 `
+
+// Only the parts the Convert dialog shows; the list query leaves site content out
+export const GET_LEAD_SITE_CONTENT = gql`
+  query GetLeadSiteContent($leadId: ID!) {
+    lead(leadId: $leadId) {
+      id
+      siteContent {
+        siteName
+        logoUrl
+        heroCandidates
+        images {
+          url
+          alt
+          kind
+        }
+      }
+    }
+  }
+`
+
+export const CONVERT_LEAD_TO_PROJECT_REQUEST = gql`
+  mutation ConvertLeadToProjectRequest(
+    $leadId: ID!
+    $images: [LeadConversionImageInput!]!
+  ) {
+    convertLeadToProjectRequest(leadId: $leadId, images: $images) {
+      failedImageUrls
+      lead {
+        id
+        projectRequestId
+        updatedAt
+      }
+    }
+  }
+`
+
+export const useGetLeadSiteContent = (
+  leadId: string
+): useQuery.Result<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables> =>
+  useQuery<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>(
+    GET_LEAD_SITE_CONTENT,
+    { variables: { leadId } }
+  )
+
+export const useConvertLeadToProjectRequest = (): useMutation.ResultTuple<
+  ConvertLeadToProjectRequestMutation,
+  ConvertLeadToProjectRequestMutationVariables
+> =>
+  useMutation<
+    ConvertLeadToProjectRequestMutation,
+    ConvertLeadToProjectRequestMutationVariables
+  >(CONVERT_LEAD_TO_PROJECT_REQUEST)
 
 export const useGetLeads = (
   filter?: GetLeadsQueryVariables['filter']

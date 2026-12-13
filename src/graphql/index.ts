@@ -79,7 +79,12 @@ async function createSchema(): Promise<GraphQLSchema> {
               projectInferenceService
             )
           if (someClass === FileResolver)
-            return new FileResolver(fileService, projectService, userService)
+            return new FileResolver(
+              fileService,
+              projectService,
+              userService,
+              projectRequestService
+            )
           if (someClass === InvoiceResolver)
             return new InvoiceResolver(invoiceService, userService)
           if (someClass === LeadResolver)

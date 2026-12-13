@@ -11,11 +11,13 @@ import { and, eq } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
 
 import type { FilePlacement, FileUploadInput } from '@/graphql/schema'
+import type { FileRecord } from '@/models'
 
 import { Environment } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
+import { fetchRemoteImage } from '@/libs/RemoteImage'
 import { schemas } from '@/models'
 
 export class FileService {
@@ -408,6 +410,56 @@ export class FileService {
       .returning()
 
     return projectFile
+  }
+
+  /**
+   * Download an image from a third-party URL (with fetchRemoteImage's guardrails) into
+   * project-requests/<requestId>/ and record it as one of the request's files.
+   */
+  async storeProjectRequestImage(options: {
+    projectRequestId: string
+    url: string
+    placement: FilePlacement
+    uploadedBy: string
+  }): Promise<FileRecord> {
+    const { projectRequestId, url, placement, uploadedBy } = options
+    const image = await fetchRemoteImage(url)
+    const key = `project-requests/${projectRequestId}/${Date.now()}_${placement}_${image.fileName}`
+    await this.uploadFile(key, image.buffer, image.contentType)
+
+    try {
+      const [file] = await db
+        .insert(schemas.files)
+        .values({
+          projectRequestId,
+          fileName: image.fileName,
+          originalFileName: image.fileName,
+          contentType: image.contentType,
+          fileSize: image.buffer.length,
+          filePath: key,
+          uploadedBy,
+          isClientVisible: true,
+          description: `Copied from ${url}`,
+          placement,
+        })
+        .returning()
+      if (!file) throw new Error('Failed to save the image file record')
+      return file
+    } catch (error) {
+      // No row points at the object, so remove it rather than leave an orphan
+      await this.deleteFile(key).catch((deleteError: unknown) =>
+        logger.error('Failed to delete an orphaned request image', {
+          error: deleteError,
+          key,
+        }))
+      throw error
+    }
+  }
+
+  async getProjectRequestFiles(projectRequestId: string): Promise<FileRecord[]> {
+    return db.query.files.findMany({
+      where: eq(schemas.files.projectRequestId, projectRequestId),
+    })
   }
 
   async getProjectFileRecordByPath(projectId: string, filePath: string) {

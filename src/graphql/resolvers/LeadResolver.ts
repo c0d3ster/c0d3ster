@@ -13,6 +13,8 @@ import {
   DiscoveryRun,
   Lead,
   LeadActivityEntry,
+  LeadConversionImageInput,
+  LeadConversionResult,
   LeadFilter,
   LeadFollowUpResult,
   LeadStatus,
@@ -113,6 +115,28 @@ export class LeadResolver {
       userId: currentUser.id,
     })
     return toLead(lead)
+  }
+
+  // One lead with its site content, which the list query leaves out
+  @Query(() => Lead)
+  async lead(@Arg('leadId', () => ID) leadId: string): Promise<Lead> {
+    await this.requireAdmin()
+    return toLead(await this.leadService.getLead(leadId))
+  }
+
+  @Mutation(() => LeadConversionResult)
+  async convertLeadToProjectRequest(
+    @Arg('leadId', () => ID) leadId: string,
+    @Arg('images', () => [LeadConversionImageInput])
+    images: LeadConversionImageInput[]
+  ): Promise<LeadConversionResult> {
+    const currentUser = await this.requireAdmin()
+    const result = await this.leadService.convertLeadToProjectRequest({
+      leadId,
+      images,
+      userId: currentUser.id,
+    })
+    return { lead: toLead(result.lead), failedImageUrls: result.failedImageUrls }
   }
 
   @Query(() => [LeadActivityEntry])

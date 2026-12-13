@@ -8,9 +8,11 @@ import type {
 
 import {
   CalendarSyncStatus,
+  FilePlacement,
   LeadKind,
   LeadStatus,
   ProjectFeature,
+  ProjectType,
 } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { schemas } from '@/models'
@@ -26,8 +28,6 @@ const LEAD_ID = '5d1c2b1e-8a47-4c1d-b0a5-6e4b9f3a2c10'
 const PROTECTED_COLUMNS = [
   'status',
   'screenshotFileId',
-  'logoFileId',
-  'heroFileId',
   'projectRequestId',
 ]
 
@@ -317,8 +317,6 @@ describe('LeadService.ingestRun', () => {
     const visited = {
       status: LeadStatus.Visited,
       screenshotFileId: 'file-1',
-      logoFileId: 'file-2',
-      heroFileId: 'file-3',
       projectRequestId: 'request-1',
     }
     fake.leadRows.set('A', { ...fake.leadRows.get('A'), ...visited })
@@ -645,5 +643,258 @@ describe('LeadService.syncFollowUpToCalendar', () => {
       })
     ).rejects.toMatchObject({ extensions: { code: 'NO_FOLLOW_UP' } })
     expect(upsertEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('LeadService.convertLeadToProjectRequest', () => {
+  const ADMIN_ID = 'admin-1'
+  const REQUEST_ID = 'request-1'
+  const storeProjectRequestImage = vi.fn()
+  const service = new LeadService(
+    undefined,
+    () => ({ storeProjectRequestImage }) as never
+  )
+  const insertValues = vi.fn()
+  const updateSet = vi.fn()
+  const linkReturning = vi.fn()
+
+  const siteContent = {
+    capturedAt: '2026-12-10T12:00:00.000Z',
+    siteName: 'Alpha Plumbing',
+    headline: 'Fast, friendly plumbing',
+    description: 'Licensed plumbers serving Virginia Beach',
+    about: 'Family owned since 1998.',
+    logoUrl: 'https://alpha.example.com/logo.png',
+    heroCandidates: [
+      'https://alpha.example.com/hero-1.jpg',
+      'https://alpha.example.com/hero-2.jpg',
+    ],
+    images: [
+      {
+        url: 'https://alpha.example.com/van.jpg',
+        kind: 'photo' as const,
+        pageUrl: 'https://alpha.example.com/',
+        order: 3,
+      },
+    ],
+    brandColors: { primary: '#0044aa', accent: '#ffcc00' },
+    fonts: ['Inter', 'Lora'],
+    nav: [],
+    footer: {
+      phone: '(757) 555-0199',
+      address: '9 Pipe Rd, Virginia Beach, VA',
+    },
+    socials: [{ platform: 'facebook', url: 'https://facebook.com/alpha' }],
+    hours: 'Mo-Fr 08:00-17:00',
+  }
+  const [firstHero = ''] = siteContent.heroCandidates
+
+  const leadRow = {
+    id: LEAD_ID,
+    placeId: 'place-1',
+    name: 'Alpha Plumbing',
+    vertical: 'plumber',
+    phone: '(757) 555-0100',
+    address: '1 Good St, Virginia Beach, VA',
+    city: 'Virginia Beach',
+    state: 'VA',
+    url: 'https://alpha.example.com',
+    kind: LeadKind.Scored,
+    reviewCount: 42,
+    rating: 4.6,
+    score: 32.4,
+    previousScore: 40,
+    pitch: true,
+    signals: { visual: 20, seo: 40, code: null },
+    detectedFeatures: [ProjectFeature.Reviews, ProjectFeature.OnlineBooking],
+    siteContent,
+    projectRequestId: null,
+  }
+
+  const mockLead = (overrides: Row = {}): void => {
+    const chain = {
+      from: () => chain,
+      where: async () => [{ ...leadRow, ...overrides }],
+    }
+    vi.mocked(db.select).mockReturnValue(chain as never)
+  }
+
+  const convert = (
+    images: { url: string; placement: FilePlacement }[] = []
+  ): ReturnType<LeadService['convertLeadToProjectRequest']> =>
+    service.convertLeadToProjectRequest({
+      leadId: LEAD_ID,
+      images,
+      userId: ADMIN_ID,
+    })
+
+  const insertedValues = (call = 0): Row => insertValues.mock.calls[call]?.[0]
+
+  beforeEach(() => {
+    mockLead()
+    vi.mocked(db.query.projects.findMany).mockResolvedValue([])
+    insertValues.mockReturnValue({
+      returning: async () => [{ id: REQUEST_ID, projectName: 'Alpha Plumbing' }],
+    })
+    linkReturning.mockResolvedValue([
+      { ...leadRow, projectRequestId: REQUEST_ID },
+    ])
+    updateSet.mockReturnValue({ where: () => ({ returning: linkReturning }) })
+    vi.mocked(db.transaction).mockImplementation(async (cb) =>
+      cb({
+        insert: () => ({ values: insertValues }),
+        update: () => ({ set: updateSet }),
+      } as never))
+    storeProjectRequestImage.mockResolvedValue({ id: 'file-1' })
+  })
+
+  it('maps the lead and its site content onto an unowned request', async () => {
+    const result = await convert()
+
+    expect(insertedValues()).toMatchObject({
+      userId: null,
+      contactEmail: null,
+      createdBy: ADMIN_ID,
+      claimToken: expect.any(String),
+      projectName: 'Alpha Plumbing',
+      title: 'Alpha Plumbing',
+      projectType: ProjectType.Website,
+      features: [ProjectFeature.Reviews, ProjectFeature.OnlineBooking],
+      description: [
+        'Fast, friendly plumbing',
+        'Licensed plumbers serving Virginia Beach',
+        'Family owned since 1998.',
+        'Website for Alpha Plumbing, a plumber in Virginia Beach, VA. Current site: https://alpha.example.com',
+      ].join('\n\n'),
+      additionalInfo: [
+        'From lead discovery',
+        'Score: 32.4 (was 40), pitch',
+        'Kind: scored',
+        'Rating: 4.6 (42 reviews)',
+        'Signals: visual 20, seo 40',
+        'Hours: Mo-Fr 08:00-17:00',
+        'Phone: (757) 555-0199',
+        'Address: 9 Pipe Rd, Virginia Beach, VA',
+        'Socials: facebook https://facebook.com/alpha',
+        'Brand colors: primary #0044aa, accent #ffcc00',
+        'Fonts: Inter, Lora',
+      ].join('\n'),
+    })
+    expect(updateSet).toHaveBeenCalledWith({ projectRequestId: REQUEST_ID })
+    expect(result.lead.projectRequestId).toBe(REQUEST_ID)
+    expect(result.failedImageUrls).toEqual([])
+  })
+
+  it('falls back to the template and the lead itself without site content', async () => {
+    mockLead({ siteContent: null, detectedFeatures: null })
+
+    await convert()
+
+    expect(insertedValues()).toMatchObject({
+      description:
+        'Website for Alpha Plumbing, a plumber in Virginia Beach, VA. Current site: https://alpha.example.com',
+      features: [],
+      additionalInfo: expect.stringContaining('Phone: (757) 555-0100'),
+    })
+    expect(insertedValues().additionalInfo).not.toContain('Hours')
+    expect(storeProjectRequestImage).not.toHaveBeenCalled()
+  })
+
+  it('stores each picked image with its placement', async () => {
+    await convert([
+      { url: siteContent.logoUrl, placement: FilePlacement.Logo },
+      { url: firstHero, placement: FilePlacement.Hero },
+      {
+        url: 'https://alpha.example.com/van.jpg',
+        placement: FilePlacement.Gallery,
+      },
+    ])
+
+    expect(storeProjectRequestImage).toHaveBeenCalledTimes(3)
+    expect(storeProjectRequestImage).toHaveBeenCalledWith({
+      projectRequestId: REQUEST_ID,
+      url: siteContent.logoUrl,
+      placement: FilePlacement.Logo,
+      uploadedBy: ADMIN_ID,
+    })
+    expect(storeProjectRequestImage).toHaveBeenCalledWith(
+      expect.objectContaining({ url: firstHero, placement: FilePlacement.Hero })
+    )
+    expect(storeProjectRequestImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://alpha.example.com/van.jpg',
+        placement: FilePlacement.Gallery,
+      })
+    )
+  })
+
+  it('rejects a URL that is not in the site content before creating anything', async () => {
+    await expect(
+      convert([
+        {
+          url: 'http://169.254.169.254/latest/meta-data',
+          placement: FilePlacement.Gallery,
+        },
+      ])
+    ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } })
+    expect(db.transaction).not.toHaveBeenCalled()
+    expect(storeProjectRequestImage).not.toHaveBeenCalled()
+  })
+
+  it('rejects a placement other than logo, hero or gallery', async () => {
+    await expect(
+      convert([{ url: siteContent.logoUrl, placement: FilePlacement.Document }])
+    ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } })
+  })
+
+  it('keeps the conversion and reports the images that failed', async () => {
+    storeProjectRequestImage
+      .mockResolvedValueOnce({ id: 'file-1' })
+      .mockRejectedValueOnce(new Error('Image is larger than 5MB'))
+
+    const result = await convert([
+      { url: siteContent.logoUrl, placement: FilePlacement.Logo },
+      { url: firstHero, placement: FilePlacement.Hero },
+    ])
+
+    expect(result.projectRequest.id).toBe(REQUEST_ID)
+    expect(result.failedImageUrls).toEqual([firstHero])
+  })
+
+  it('refuses a lead that is already converted', async () => {
+    mockLead({ projectRequestId: 'request-0' })
+
+    await expect(convert()).rejects.toMatchObject({
+      extensions: { code: 'ALREADY_CONVERTED' },
+    })
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses the losing side of a double submit, rolling back its request', async () => {
+    linkReturning.mockResolvedValue([])
+
+    await expect(convert()).rejects.toMatchObject({
+      extensions: { code: 'ALREADY_CONVERTED' },
+    })
+    expect(storeProjectRequestImage).not.toHaveBeenCalled()
+  })
+
+  it('appends the city, then -2, when the name is taken', async () => {
+    vi.mocked(db.query.projects.findMany).mockResolvedValue([
+      { id: 'p1', projectName: 'Alpha Plumbing' },
+    ] as never)
+    await convert()
+
+    expect(insertedValues(0).projectName).toBe('Alpha Plumbing Virginia Beach')
+
+    vi.mocked(db.query.projects.findMany).mockResolvedValue([
+      { id: 'p1', projectName: 'Alpha Plumbing' },
+      { id: 'p2', projectName: 'Alpha Plumbing Virginia Beach' },
+    ] as never)
+    await convert()
+
+    expect(insertedValues(1).projectName).toBe(
+      'Alpha Plumbing Virginia Beach-2'
+    )
   })
 })

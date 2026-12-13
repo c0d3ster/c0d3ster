@@ -12,7 +12,12 @@ import {
 
 import type { Environment } from '@/graphql/schema'
 import type { FileRecord, UserRecord } from '@/models'
-import type { FileService, ProjectService, UserService } from '@/services'
+import type {
+  FileService,
+  ProjectRequestService,
+  ProjectService,
+  UserService,
+} from '@/services'
 
 import { ALLOWED_IMAGE_TYPES, MAX_FILE_SIZE } from '@/constants/file'
 import {
@@ -44,6 +49,7 @@ const toFileType = (record: FileRecord, environment: Environment): File => ({
   contentType: record.contentType,
   uploadedById: record.uploadedBy ?? undefined,
   projectId: record.projectId ?? undefined,
+  projectRequestId: record.projectRequestId ?? undefined,
   uploadedBy: record.uploadedBy ?? undefined,
   environment,
   uploadedAt: record.createdAt.toISOString(),
@@ -56,8 +62,25 @@ export class FileResolver {
   constructor(
     private fileService: FileService,
     private projectService: ProjectService,
-    private userService: UserService
+    private userService: UserService,
+    private projectRequestService: ProjectRequestService
   ) {}
+
+  // Admins, or the request's owner once claimed (getProjectRequestById throws otherwise)
+  @Query(() => [File])
+  async projectRequestFiles(
+    @Arg('projectRequestId', () => ID) projectRequestId: string
+  ): Promise<File[]> {
+    const currentUser = await this.userService.getCurrentUserWithAuth()
+    await this.projectRequestService.getProjectRequestById(
+      projectRequestId,
+      currentUser.id,
+      currentUser.role
+    )
+    const files = await this.fileService.getProjectRequestFiles(projectRequestId)
+    const environment = this.fileService.resolveEnvironment()
+    return files.map((file) => toFileType(file, environment))
+  }
 
   @Query(() => [File])
   async files(
@@ -614,12 +637,15 @@ export class FileResolver {
     return await this.fileService.generatePresignedDownloadUrl(file.key)
   }
 
-  // A file with no project (e.g. a lead asset) is admin-only
+  // A request's file is its claimed owner's; a file with neither (e.g. a lead asset) is admin-only
   private canDownload = async (
-    { projectId, uploadedBy }: File,
+    { projectId, projectRequestId, uploadedBy }: File,
     currentUser: UserRecord
   ): Promise<boolean> => {
     if (isAdminRole(currentUser.role)) return true
+    if (!projectId && projectRequestId) {
+      return this.ownsProjectRequest(projectRequestId, currentUser)
+    }
     if (!projectId) return false
     if (uploadedBy === currentUser.id) return true
     return Boolean(
@@ -629,5 +655,21 @@ export class FileResolver {
         currentUser.role
       )
     )
+  }
+
+  private ownsProjectRequest = async (
+    projectRequestId: string,
+    currentUser: UserRecord
+  ): Promise<boolean> => {
+    try {
+      await this.projectRequestService.getProjectRequestById(
+        projectRequestId,
+        currentUser.id,
+        currentUser.role
+      )
+      return true
+    } catch {
+      return false
+    }
   }
 }
