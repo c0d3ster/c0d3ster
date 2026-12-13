@@ -1104,3 +1104,126 @@ describe('LeadService.findLeadInRun', () => {
     expect(eq).not.toHaveBeenCalledWith(leads.firstSeenRunId, RUN_ID)
   })
 })
+
+describe('LeadService.sendProjectRequestEmail', () => {
+  const REQUEST_ID = 'request-1'
+  const sendClaimEmailToContact = vi.fn()
+  const service = new LeadService(undefined, undefined, {
+    sendClaimEmailToContact,
+  } as never)
+  const updateSet = vi.fn()
+  const setLeadStatus = vi.spyOn(service, 'setLeadStatus')
+
+  const mockLead = (overrides: Row = {}): void => {
+    const chain = {
+      from: () => chain,
+      where: async () => [
+        {
+          id: LEAD_ID,
+          email: null,
+          projectRequestId: REQUEST_ID,
+          status: LeadStatus.Pitched,
+          ...overrides,
+        },
+      ],
+    }
+    vi.mocked(db.select).mockReturnValue(chain as never)
+  }
+
+  const send = (
+    email?: string | null
+  ): ReturnType<LeadService['sendProjectRequestEmail']> =>
+    service.sendProjectRequestEmail({
+      leadId: LEAD_ID,
+      email,
+      userId: 'admin-1',
+      userRole: 'admin',
+    })
+
+  beforeEach(() => {
+    sendClaimEmailToContact.mockReset()
+    sendClaimEmailToContact.mockResolvedValue({ id: REQUEST_ID })
+    updateSet.mockReset()
+    updateSet.mockReturnValue({ where: async () => [] })
+    vi.mocked(db.update).mockReturnValue({ set: updateSet } as never)
+    setLeadStatus.mockReset()
+    setLeadStatus.mockResolvedValue({
+      id: LEAD_ID,
+      status: LeadStatus.RequestSent,
+    } as never)
+    mockLead()
+  })
+
+  it('refuses with no typed email and none on the lead', async () => {
+    await expect(send('  ')).rejects.toMatchObject({
+      extensions: { code: 'NO_EMAIL' },
+    })
+    expect(sendClaimEmailToContact).not.toHaveBeenCalled()
+    expect(setLeadStatus).not.toHaveBeenCalled()
+  })
+
+  it('refuses a lead that was never converted', async () => {
+    mockLead({ projectRequestId: null, email: 'owner@shop.com' })
+
+    await expect(send()).rejects.toMatchObject({
+      extensions: { code: 'NOT_CONVERTED' },
+    })
+    expect(sendClaimEmailToContact).not.toHaveBeenCalled()
+  })
+
+  it('sends to the lead email and moves it to request_sent', async () => {
+    mockLead({ email: 'owner@shop.com' })
+
+    const result = await send()
+
+    expect(updateSet).not.toHaveBeenCalled()
+    expect(sendClaimEmailToContact).toHaveBeenCalledWith(
+      REQUEST_ID,
+      'owner@shop.com',
+      'admin'
+    )
+    expect(setLeadStatus).toHaveBeenCalledWith({
+      leadId: LEAD_ID,
+      status: LeadStatus.RequestSent,
+      note: 'Project request emailed to owner@shop.com',
+      userId: 'admin-1',
+    })
+    expect(result).toMatchObject({ status: LeadStatus.RequestSent })
+  })
+
+  it('saves a typed email on the lead and sends to it', async () => {
+    mockLead({ email: 'old@shop.com' })
+
+    await send(' New@Shop.com ')
+
+    expect(updateSet).toHaveBeenCalledWith({ email: 'new@shop.com' })
+    expect(sendClaimEmailToContact).toHaveBeenCalledWith(
+      REQUEST_ID,
+      'new@shop.com',
+      'admin'
+    )
+  })
+
+  it('rejects a malformed typed email before saving or sending', async () => {
+    await expect(send('not-an-email')).rejects.toMatchObject({
+      extensions: { code: 'INVALID_EMAIL' },
+    })
+    expect(updateSet).not.toHaveBeenCalled()
+    expect(sendClaimEmailToContact).not.toHaveBeenCalled()
+  })
+
+  it('leaves the status unchanged when the send fails, and a retry sends again', async () => {
+    mockLead({ email: 'owner@shop.com' })
+    sendClaimEmailToContact.mockRejectedValueOnce(
+      new Error('Failed to send claim email: boom')
+    )
+
+    await expect(send()).rejects.toThrow('boom')
+    expect(setLeadStatus).not.toHaveBeenCalled()
+
+    await send()
+
+    expect(sendClaimEmailToContact).toHaveBeenCalledTimes(2)
+    expect(setLeadStatus).toHaveBeenCalledTimes(1)
+  })
+})

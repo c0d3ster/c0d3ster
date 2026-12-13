@@ -6,6 +6,8 @@ import { useState } from 'react'
 
 import type { Lead } from './leadMapUtils'
 
+import { LeadSendRequestEmail } from './LeadSendRequestEmail'
+
 // Only loaded once you open it, so the sheet doesn't fetch site content for every lead
 const LeadConvertDialog = dynamic(
   () => import('./LeadConvertDialog').then((mod) => mod.LeadConvertDialog),
@@ -13,7 +15,7 @@ const LeadConvertDialog = dynamic(
 )
 
 type LeadConvertActionProps = {
-  lead: Pick<Lead, 'id' | 'name' | 'projectRequestId'>
+  lead: Pick<Lead, 'id' | 'name' | 'projectRequestId' | 'email' | 'status'>
 }
 
 const actionClass =
@@ -27,12 +29,15 @@ export const LeadConvertAction = ({
   // While the dialog is open it shows the result, even though the cached lead is converted
   if (lead.projectRequestId && !open) {
     return (
-      <Link
-        href={`/dashboard/project-requests/${lead.projectRequestId}`}
-        className={actionClass}
-      >
-        View project request
-      </Link>
+      <div className='space-y-3'>
+        <LeadSendRequestEmail key={lead.id} lead={lead} />
+        <Link
+          href={`/dashboard/project-requests/${lead.projectRequestId}`}
+          className={actionClass}
+        >
+          View project request
+        </Link>
+      </div>
     )
   }
 

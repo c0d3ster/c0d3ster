@@ -48,7 +48,11 @@ import type { CalendarEventResult } from './GoogleCalendarService'
 
 import { FileService } from './FileService'
 import { GoogleCalendarService } from './GoogleCalendarService'
-import { generateClaimToken } from './ProjectRequestService'
+import {
+  generateClaimToken,
+  parseContactEmail,
+  ProjectRequestService,
+} from './ProjectRequestService'
 
 export type KnownLead = {
   placeId: string
@@ -240,6 +244,14 @@ type ConvertLeadInput = {
   userId: string
 }
 
+type SendProjectRequestEmailInput = {
+  leadId: string
+  // Typed in the sheet; falls back to the lead's own email
+  email?: string | null
+  userId: string
+  userRole: string
+}
+
 type LeadConversion = {
   lead: LeadRecord
   projectRequest: ProjectRequestRecord
@@ -366,7 +378,8 @@ export class LeadService {
   constructor(
     private calendarService: GoogleCalendarService = new GoogleCalendarService(),
     // Lazy: FileService throws without R2 env vars, and only images and screenshots need it
-    private getFileService: () => FileService = () => new FileService()
+    private getFileService: () => FileService = () => new FileService(),
+    private projectRequestService: ProjectRequestService = new ProjectRequestService()
   ) {}
 
   /**
@@ -621,6 +634,47 @@ export class LeadService {
       failedImages: failedImageUrls.length,
     })
     return { lead: linkedLead, projectRequest, failedImageUrls }
+  }
+
+  /**
+   * Admin only. Email the converted lead's project request to the typed address or the lead's
+   * own, then move the lead to request_sent. A typed address is saved on the lead before
+   * sending, so it is kept for a retry; the status only moves once the email went out.
+   */
+  async sendProjectRequestEmail({
+    leadId,
+    email,
+    userId,
+    userRole,
+  }: SendProjectRequestEmailInput): Promise<LeadRecord> {
+    const lead = await this.getLead(leadId)
+    if (!lead.projectRequestId) {
+      throw new GraphQLError('Convert this lead before sending its request', {
+        extensions: { code: 'NOT_CONVERTED' },
+      })
+    }
+    const typed = email?.trim() ? parseContactEmail(email) : null
+    const to = typed ?? lead.email
+    if (!to) {
+      throw new GraphQLError('Add an email address to send the request to', {
+        extensions: { code: 'NO_EMAIL' },
+      })
+    }
+    if (typed && typed !== lead.email) {
+      await db.update(leads).set({ email: typed }).where(eq(leads.id, leadId))
+    }
+
+    await this.projectRequestService.sendClaimEmailToContact(
+      lead.projectRequestId,
+      to,
+      userRole
+    )
+    return this.setLeadStatus({
+      leadId,
+      status: LeadStatus.RequestSent,
+      note: `Project request emailed to ${to}`,
+      userId,
+    })
   }
 
   private async pickProjectName(lead: LeadRecord): Promise<string> {

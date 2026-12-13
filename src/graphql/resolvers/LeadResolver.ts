@@ -153,6 +153,22 @@ export class LeadResolver {
     return { lead: toLead(result.lead), failedImageUrls: result.failedImageUrls }
   }
 
+  // Retryable: a failed send leaves the status alone and can be sent again
+  @Mutation(() => Lead)
+  async sendProjectRequestEmail(
+    @Arg('leadId', () => ID) leadId: string,
+    @Arg('email', () => String, { nullable: true }) email?: string | null
+  ): Promise<Lead> {
+    const currentUser = await this.requireAdmin()
+    const lead = await this.leadService.sendProjectRequestEmail({
+      leadId,
+      email,
+      userId: currentUser.id,
+      userRole: currentUser.role,
+    })
+    return toLead(lead)
+  }
+
   @Query(() => [LeadActivityEntry])
   async leadActivity(
     @Arg('leadId', () => ID) leadId: string

@@ -101,6 +101,10 @@ describe('LeadResolver', () => {
         'convertLeadToProjectRequest',
         () => resolver.convertLeadToProjectRequest('lead-1', []),
       ],
+      [
+        'sendProjectRequestEmail',
+        () => resolver.sendProjectRequestEmail('lead-1', 'owner@shop.com'),
+      ],
     ])('%s rejects before touching the service', async (_, call) => {
       await expect(call()).rejects.toThrow('Admin permissions required')
       expect(userService.checkPermission).toHaveBeenCalledWith(
@@ -114,6 +118,7 @@ describe('LeadResolver', () => {
       expect(leadService.syncFollowUpToCalendar).not.toHaveBeenCalled()
       expect(leadService.getLead).not.toHaveBeenCalled()
       expect(leadService.convertLeadToProjectRequest).not.toHaveBeenCalled()
+      expect(leadService.sendProjectRequestEmail).not.toHaveBeenCalled()
     })
   })
 
@@ -319,6 +324,25 @@ describe('LeadResolver', () => {
         lead: { id: 'lead-1', projectRequestId: 'request-1' },
         failedImageUrls: ['https://good.example.com/hero.jpg'],
       })
+    })
+
+    it('sendProjectRequestEmail sends as the current admin', async () => {
+      leadService.sendProjectRequestEmail.mockResolvedValue(
+        createMockLead({ status: LeadStatus.RequestSent, email: 'owner@shop.com' })
+      )
+
+      const result = await resolver.sendProjectRequestEmail(
+        'lead-1',
+        'owner@shop.com'
+      )
+
+      expect(leadService.sendProjectRequestEmail).toHaveBeenCalledWith({
+        leadId: 'lead-1',
+        email: 'owner@shop.com',
+        userId: 'admin-1',
+        userRole: 'admin',
+      })
+      expect(result).toMatchObject({ status: LeadStatus.RequestSent })
     })
 
     it('setLeadStatus stores a blank note as null', async () => {
