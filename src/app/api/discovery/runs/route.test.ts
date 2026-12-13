@@ -118,6 +118,33 @@ describe('POST /api/discovery/runs', () => {
     expect(leadService.ingestRun).toHaveBeenCalledWith(validPayload, null)
   })
 
+  it('passes site content and hasLogo through to the ingest', async () => {
+    const [first] = validPayload.leads
+    const siteContent = {
+      capturedAt: '2026-12-10T12:00:00.000Z',
+      siteName: 'Good Plumbing',
+      heroCandidates: [],
+      images: [],
+      fonts: [],
+      nav: [],
+      socials: [{ platform: 'facebook', url: 'https://facebook.com/good' }],
+    }
+    const payload = {
+      ...validPayload,
+      leads: [{ ...first, siteContent, hasLogo: false }],
+    }
+
+    const response = await POST(buildRequest(JSON.stringify(payload)))
+
+    expect(response.status).toBe(200)
+    expect(leadService.ingestRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leads: [expect.objectContaining({ siteContent, hasLogo: false })],
+      }),
+      null
+    )
+  })
+
   it.each([
     ['a missing header', null],
     ['a wrong token', 'Bearer not-the-token'],

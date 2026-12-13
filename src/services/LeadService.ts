@@ -23,6 +23,7 @@ import type {
 } from '@/libs/discovery'
 import type {
   DiscoveryRunRecord,
+  FileRecord,
   LeadActivityRecord,
   LeadRecord,
   LeadSiteContent,
@@ -71,7 +72,7 @@ const LEAD_CHUNK_SIZE = 500
 
 const { leads } = schemas
 
-// Columns a re-scan refreshes. Never status, activity, file columns or project_request_id: those
+// Columns a re-scan refreshes. Never status, activity, screenshot_file_id or project_request_id: those
 // belong to the visit history a re-scan must keep. Postgres evaluates every SET expression against
 // the old row, so previous_score reads the score and last_seen_run_id from before this run.
 const LEAD_CONFLICT_SET = {
@@ -93,6 +94,9 @@ const LEAD_CONFLICT_SET = {
   signals: sql`excluded.signals`,
   detectedFeatures: sql`excluded.detected_features`,
   notes: sql`excluded.notes`,
+  // Replaced, not merged: a re-score without them clears the old ones
+  siteContent: sql`excluded.site_content`,
+  hasLogo: sql`excluded.has_logo`,
   lastSeenRunId: sql`excluded.last_seen_run_id`,
   updatedAt: sql`now()`,
 }
@@ -133,6 +137,8 @@ const toLeadInsert = (
     ...new Set(lead.detectedFeatures.map(({ feature }) => feature)),
   ],
   notes: blankToNull(lead.notes),
+  siteContent: lead.siteContent ?? null,
+  hasLogo: lead.hasLogo ?? null,
   firstSeenRunId: runId,
   lastSeenRunId: runId,
 })
@@ -220,6 +226,13 @@ const toFollowUpDescription = (lead: LeadRecord, note: string | null): string =>
 const BEARER_PREFIX = 'Bearer '
 
 type LeadImagePick ={ url: string; placement: FilePlacement }
+
+type StoreScreenshotInput = {
+  leadId: string
+  buffer: Buffer
+  contentType: string
+  extension: string
+}
 
 type ConvertLeadInput = {
   leadId: string
@@ -352,7 +365,7 @@ const toAdditionalInfo = (lead: LeadRecord): string => {
 export class LeadService {
   constructor(
     private calendarService: GoogleCalendarService = new GoogleCalendarService(),
-    // Lazy: FileService throws without R2 env vars, and only conversion needs it
+    // Lazy: FileService throws without R2 env vars, and only images and screenshots need it
     private getFileService: () => FileService = () => new FileService()
   ) {}
 
@@ -651,6 +664,122 @@ export class LeadService {
       })
       return [url]
     })
+  }
+
+  /**
+   * A run by our id or the-modernizer's runId (push-run knows its own), or null.
+   */
+  async findRun(runRef: string): Promise<DiscoveryRunRecord | null> {
+    const { discoveryRuns } = schemas
+    const [run] = await db
+      .select()
+      .from(discoveryRuns)
+      .where(
+        isUuid(runRef)
+          ? or(eq(discoveryRuns.id, runRef), eq(discoveryRuns.externalRunId, runRef))
+          : eq(discoveryRuns.externalRunId, runRef)
+      )
+      .limit(1)
+    return run ?? null
+  }
+
+  /**
+   * The lead with this place id if the run first or last saw it, or null. Same limit as the run
+   * filter: no per-run membership table, so a lead seen only in a middle run isn't matched.
+   */
+  async findLeadInRun(runId: string, placeId: string): Promise<LeadRecord | null> {
+    const [lead] = await db
+      .select()
+      .from(leads)
+      .where(
+        and(
+          eq(leads.placeId, placeId),
+          or(eq(leads.firstSeenRunId, runId), eq(leads.lastSeenRunId, runId))
+        )
+      )
+      .limit(1)
+    return lead ?? null
+  }
+
+  /**
+   * Upload a lead's homepage screenshot to R2 as an admin-only file and link it on the lead,
+   * replacing (and deleting) the one it had. A failed delete of the old object is thrown, not
+   * swallowed; the new screenshot is already linked by then.
+   */
+  async storeLeadScreenshot({
+    leadId,
+    buffer,
+    contentType,
+    extension,
+  }: StoreScreenshotInput): Promise<FileRecord> {
+    const fileService = this.getFileService()
+    const fileName = `screenshot.${extension}`
+    const key = `leads/${leadId}/screenshot-${Date.now()}.${extension}`
+    await fileService.uploadFile(key, buffer, contentType, { leadId })
+
+    const { file, replaced } = await db
+      .transaction(async (tx) => {
+        // Lock the lead so two uploads at once can't both replace the same old file
+        const [locked] = await tx
+          .select({ screenshotFileId: leads.screenshotFileId })
+          .from(leads)
+          .where(eq(leads.id, leadId))
+          .for('update')
+        if (!locked) throw notFound()
+        const [created] = await tx
+          .insert(schemas.files)
+          .values({
+            projectId: null,
+            fileName,
+            originalFileName: fileName,
+            contentType,
+            fileSize: buffer.length,
+            filePath: key,
+            uploadedBy: null,
+            isClientVisible: false,
+            description: 'Lead homepage screenshot',
+            placement: FilePlacement.Other,
+          })
+          .returning()
+        if (!created) throw new Error('Failed to save the screenshot file record')
+        await tx
+          .update(leads)
+          .set({ screenshotFileId: created.id })
+          .where(eq(leads.id, leadId))
+        const [old] = locked.screenshotFileId
+          ? await tx
+              .delete(schemas.files)
+              .where(eq(schemas.files.id, locked.screenshotFileId))
+              .returning()
+          : []
+        return { file: created, replaced: old ?? null }
+      })
+      .catch(async (error: unknown) => {
+        // No row points at the new object, so remove it rather than leave an orphan
+        await fileService.deleteFile(key).catch((deleteError: unknown) =>
+          logger.error('Failed to delete an orphaned lead screenshot', {
+            error: deleteError,
+            key,
+          }))
+        throw error
+      })
+
+    // After the commit, so the lead never points at a deleted object
+    if (replaced) await fileService.deleteFile(replaced.filePath)
+    logger.info('Stored lead screenshot', { leadId, key, replaced: Boolean(replaced) })
+    return file
+  }
+
+  /**
+   * A presigned download URL for the lead's screenshot, or null when it has none.
+   */
+  async getScreenshotUrl(screenshotFileId: string | null | undefined): Promise<string | null> {
+    if (!screenshotFileId) return null
+    const file = await db.query.files.findFirst({
+      where: eq(schemas.files.id, screenshotFileId),
+    })
+    if (!file) return null
+    return this.getFileService().generatePresignedDownloadUrl(file.filePath)
   }
 
   /**

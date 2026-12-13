@@ -1,10 +1,12 @@
 import { and, eq, gte, inArray, lte, or } from 'drizzle-orm'
+import { Buffer } from 'node:buffer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
 } from '@/libs/discovery'
+import type { LeadSiteContent } from '@/models'
 
 import {
   CalendarSyncStatus,
@@ -66,6 +68,21 @@ const lead = (
   screenshotUrl: null,
   ...overrides,
 })
+
+const ingestSiteContent: LeadSiteContent = {
+  capturedAt: '2026-12-10T12:00:00.000Z',
+  siteName: 'Alpha Plumbing',
+  headline: 'Fast, friendly plumbing',
+  about: 'Family owned since 1998.',
+  logoUrl: 'https://alpha.example.com/logo.svg',
+  heroCandidates: ['https://alpha.example.com/hero.jpg'],
+  images: [],
+  brandColors: { primary: '#0044aa' },
+  fonts: ['Inter'],
+  nav: [{ label: 'About', url: 'https://alpha.example.com/about' }],
+  socials: [{ platform: 'facebook', url: 'https://facebook.com/alpha' }],
+  hours: 'Mo-Fr 08:00-17:00',
+}
 
 const runExport = (
   runId: string,
@@ -360,6 +377,63 @@ describe('LeadService.ingestRun', () => {
 
     expect(fake.leadInserts.map((batch) => batch.length)).toEqual([500, 500, 200])
     expect(result.created).toBe(1200)
+  })
+
+  it('stores site content and has_logo from the push', async () => {
+    await service.ingestRun(
+      runExport('vb-1', [lead('A', { siteContent: ingestSiteContent, hasLogo: true })]),
+      null
+    )
+
+    expect(fake.leadRows.get('A')).toMatchObject({
+      siteContent: ingestSiteContent,
+      hasLogo: true,
+    })
+  })
+
+  it('stores null site content for a push without it', async () => {
+    await service.ingestRun(runExport('vb-1', [lead('A')]), null)
+
+    expect(fake.leadRows.get('A')).toMatchObject({
+      siteContent: null,
+      hasLogo: null,
+    })
+  })
+
+  it('replaces site content and has_logo on a re-score', async () => {
+    await service.ingestRun(
+      runExport('vb-1', [
+        lead('A', { siteContent: ingestSiteContent, hasLogo: true }),
+        lead('B', { siteContent: ingestSiteContent, hasLogo: true }),
+      ]),
+      null
+    )
+    const rescored = {
+      ...ingestSiteContent,
+      headline: 'Now open on Sundays',
+      socials: [],
+    }
+
+    await service.ingestRun(
+      runExport('vb-2', [
+        lead('A', { siteContent: rescored, hasLogo: false }),
+        lead('B'),
+      ]),
+      null
+    )
+
+    expect(fake.leadRows.get('A')).toMatchObject({
+      siteContent: rescored,
+      hasLogo: false,
+    })
+    // Replaced, not merged: a re-score without content clears it
+    expect(fake.leadRows.get('B')).toMatchObject({
+      siteContent: null,
+      hasLogo: null,
+    })
+    expect(Object.keys(fake.conflictSets[1] ?? {})).toEqual(
+      expect.arrayContaining(['siteContent', 'hasLogo'])
+    )
   })
 })
 
@@ -896,5 +970,113 @@ describe('LeadService.convertLeadToProjectRequest', () => {
     expect(insertedValues(1).projectName).toBe(
       'Alpha Plumbing Virginia Beach-2'
     )
+  })
+})
+
+describe('LeadService.storeLeadScreenshot', () => {
+  const uploadFile = vi.fn()
+  const deleteFile = vi.fn()
+  const service = new LeadService(
+    undefined,
+    () => ({ uploadFile, deleteFile }) as never
+  )
+  const insertValues = vi.fn()
+  const updateSet = vi.fn()
+  const deleteWhere = vi.fn()
+  const lockedRow = vi.fn()
+
+  const store = (): ReturnType<LeadService['storeLeadScreenshot']> =>
+    service.storeLeadScreenshot({
+      leadId: LEAD_ID,
+      buffer: Buffer.from('webp-bytes'),
+      contentType: 'image/webp',
+      extension: 'webp',
+    })
+
+  beforeEach(() => {
+    uploadFile.mockReset().mockResolvedValue(undefined)
+    deleteFile.mockReset().mockResolvedValue(undefined)
+    insertValues.mockReset().mockImplementation((values: Row) => ({
+      returning: async () => [{ id: 'file-new', ...values }],
+    }))
+    updateSet.mockReset().mockReturnValue({ where: async () => [] })
+    deleteWhere.mockReset().mockReturnValue({
+      returning: async () => [
+        { id: 'file-old', filePath: `leads/${LEAD_ID}/screenshot-1.png` },
+      ],
+    })
+    lockedRow.mockReset().mockResolvedValue([{ screenshotFileId: null }])
+    vi.mocked(db.transaction).mockImplementation(async (cb) =>
+      cb({
+        select: () => ({
+          from: () => ({ where: () => ({ for: lockedRow }) }),
+        }),
+        insert: () => ({ values: insertValues }),
+        update: () => ({ set: updateSet }),
+        delete: () => ({ where: deleteWhere }),
+      } as never))
+  })
+
+  it('uploads to leads/<leadId>/screenshot and links an admin-only file', async () => {
+    const file = await store()
+
+    const [key, buffer, contentType] = uploadFile.mock.calls[0] ?? []
+
+    expect(key).toMatch(new RegExp(`^leads/${LEAD_ID}/screenshot-\\d+\\.webp$`))
+    expect(buffer).toEqual(Buffer.from('webp-bytes'))
+    expect(contentType).toBe('image/webp')
+    expect(insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: null,
+        uploadedBy: null,
+        placement: FilePlacement.Other,
+        isClientVisible: false,
+        filePath: key,
+        contentType: 'image/webp',
+        fileSize: 10,
+      })
+    )
+    expect(updateSet).toHaveBeenCalledWith({ screenshotFileId: 'file-new' })
+    expect(deleteWhere).not.toHaveBeenCalled()
+    expect(deleteFile).not.toHaveBeenCalled()
+    expect(file.id).toBe('file-new')
+  })
+
+  it('replaces the old screenshot and deletes its row and object', async () => {
+    lockedRow.mockResolvedValue([{ screenshotFileId: 'file-old' }])
+
+    await store()
+
+    expect(updateSet).toHaveBeenCalledWith({ screenshotFileId: 'file-new' })
+    expect(deleteWhere).toHaveBeenCalledTimes(1)
+    expect(deleteFile).toHaveBeenCalledWith(`leads/${LEAD_ID}/screenshot-1.png`)
+  })
+
+  it('throws when deleting the old object fails', async () => {
+    lockedRow.mockResolvedValue([{ screenshotFileId: 'file-old' }])
+    deleteFile.mockRejectedValue(new Error('R2 down'))
+
+    await expect(store()).rejects.toThrow('R2 down')
+    expect(updateSet).toHaveBeenCalledWith({ screenshotFileId: 'file-new' })
+  })
+
+  it('removes the new object when the database write fails', async () => {
+    insertValues.mockReturnValue({
+      returning: async () => {
+        throw new Error('db down')
+      },
+    })
+
+    await expect(store()).rejects.toThrow('db down')
+
+    const [key] = uploadFile.mock.calls[0] ?? []
+
+    expect(deleteFile).toHaveBeenCalledWith(key)
+  })
+
+  it('throws not found for a lead that no longer exists', async () => {
+    lockedRow.mockResolvedValue([])
+
+    await expect(store()).rejects.toThrow('Lead not found')
   })
 })

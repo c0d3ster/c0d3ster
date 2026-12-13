@@ -105,4 +105,84 @@ describe('discoveryRunExportSchema', () => {
       discoveryRunExportSchema.safeParse({ ...payload, leads }).success
     ).toBe(false)
   })
+
+  describe('site content', () => {
+    const siteContent = {
+      capturedAt: '2026-12-10T12:00:00.000Z',
+      siteName: 'Alpha Plumbing',
+      tagline: 'Since 1998',
+      headline: 'Fast, friendly plumbing',
+      about: 'Family owned.',
+      logoUrl: 'https://alpha.example.com/logo.svg',
+      heroCandidates: ['https://alpha.example.com/hero.jpg'],
+      images: [
+        {
+          url: 'https://alpha.example.com/van.jpg',
+          alt: 'Our van',
+          width: 800,
+          height: 600,
+          kind: 'photo',
+          pageUrl: 'https://alpha.example.com/',
+          order: 2,
+        },
+      ],
+      brandColors: { primary: '#0044aa', accent: '#ffcc00' },
+      fonts: ['Inter'],
+      nav: [
+        {
+          label: 'Services',
+          url: 'https://alpha.example.com/services',
+          children: [{ label: 'Drains', url: 'https://alpha.example.com/drains' }],
+        },
+      ],
+      footer: { phone: '(757) 555-0199' },
+      socials: [{ platform: 'facebook', url: 'https://facebook.com/alpha' }],
+      hours: 'Mo-Fr 08:00-17:00',
+    }
+    const withLead = (extra: Record<string, unknown>): unknown => {
+      const [first] = payload.leads
+      return { ...payload, leads: [{ ...first, ...extra }] }
+    }
+
+    it('accepts siteContent and hasLogo and keeps them', () => {
+      const parsed = discoveryRunExportSchema.parse(
+        withLead({ siteContent, hasLogo: true })
+      )
+
+      expect(parsed.leads[0]).toMatchObject({ siteContent, hasLogo: true })
+    })
+
+    it('accepts null siteContent and hasLogo', () => {
+      expect(
+        discoveryRunExportSchema.safeParse(
+          withLead({ siteContent: null, hasLogo: null })
+        ).success
+      ).toBe(true)
+    })
+
+    it('leaves them undefined for a payload from before site content', () => {
+      const parsed = discoveryRunExportSchema.parse(payload)
+
+      expect(parsed.leads[0]?.siteContent).toBeUndefined()
+      expect(parsed.leads[0]?.hasLogo).toBeUndefined()
+    })
+
+    it.each([
+      ['a missing siteName', { ...siteContent, siteName: undefined }],
+      ['an unknown image kind', {
+        ...siteContent,
+        images: [{ ...siteContent.images[0], kind: 'banner' }],
+      }],
+      ['more than 3 hero candidates', {
+        ...siteContent,
+        heroCandidates: ['a', 'b', 'c', 'd'],
+      }],
+      ['a social without a url', { ...siteContent, socials: [{ platform: 'x' }] }],
+    ])('rejects %s', (_, content) => {
+      expect(
+        discoveryRunExportSchema.safeParse(withLead({ siteContent: content }))
+          .success
+      ).toBe(false)
+    })
+  })
 })
