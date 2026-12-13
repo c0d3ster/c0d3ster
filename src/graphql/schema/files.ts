@@ -24,6 +24,7 @@ export enum FilePlacement {
   Gallery = 'gallery',
   Document = 'document',
   Other = 'other',
+  Logo = 'logo',
 }
 
 registerEnumType(FilePlacement, {
@@ -56,6 +57,10 @@ export class File {
 
   @Field(() => ID, { nullable: true })
   projectId?: string
+
+  // Set on a project request's files; approval also sets projectId
+  @Field(() => ID, { nullable: true })
+  projectRequestId?: string
 
   // These will be resolved by field resolvers
   @Field(() => String, { nullable: true })

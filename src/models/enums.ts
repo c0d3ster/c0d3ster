@@ -40,6 +40,7 @@ export const filePlacementEnum = pgEnum('file_placement', [
   'gallery',
   'document',
   'other',
+  'logo',
 ])
 
 // User role enums - derived from GraphQL schema

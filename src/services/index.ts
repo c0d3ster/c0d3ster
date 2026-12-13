@@ -19,7 +19,7 @@ export const projectRequestService = new ProjectRequestService()
 export const contactService = new ContactService()
 export const projectInferenceService = new ProjectInferenceService()
 export const invoiceService = new InvoiceService()
-export const leadService = new LeadService()
+export const leadService = new LeadService(undefined, () => fileService)
 
 // Export types for dependency injection
 export type {

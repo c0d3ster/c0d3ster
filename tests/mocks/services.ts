@@ -74,6 +74,7 @@ export const createMockLeadService = () => ({
   getLead: vi.fn(),
   getLeadActivity: vi.fn(),
   syncFollowUpToCalendar: vi.fn(),
+  convertLeadToProjectRequest: vi.fn(),
 })
 
 // Mock ProjectInferenceService
@@ -103,5 +104,7 @@ export const createMockFileService = () => ({
   generateProjectFilePresignedUpload: vi.fn(),
   getObjectHeadInfo: vi.fn(),
   getObjectBufferRange: vi.fn(),
+  storeProjectRequestImage: vi.fn(),
+  getProjectRequestFiles: vi.fn(),
   resolveEnvironment: vi.fn().mockReturnValue(Environment.DEV),
 })

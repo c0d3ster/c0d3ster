@@ -8,6 +8,7 @@ import { createMockUser } from '@/tests/mocks/auth'
 import { createMockProject } from '@/tests/mocks/projects'
 import {
   createMockFileService,
+  createMockProjectRequestService,
   createMockProjectService,
   createMockUserService,
 } from '@/tests/mocks/services'
@@ -34,6 +35,7 @@ const createMockFile = (overrides = {}) => ({
 const createMockFileRecord = (overrides = {}) => ({
   id: 'file-1',
   projectId: 'project-1',
+  projectRequestId: null,
   fileName: 'test-file.jpg',
   originalFileName: 'test-file.jpg',
   contentType: 'image/jpeg',
@@ -53,15 +55,20 @@ describe('FileResolver', () => {
   let mockFileService: ReturnType<typeof createMockFileService>
   let mockProjectService: ReturnType<typeof createMockProjectService>
   let mockUserService: ReturnType<typeof createMockUserService>
+  let mockProjectRequestService: ReturnType<
+    typeof createMockProjectRequestService
+  >
 
   beforeEach(() => {
     mockFileService = createMockFileService()
     mockProjectService = createMockProjectService()
     mockUserService = createMockUserService()
+    mockProjectRequestService = createMockProjectRequestService()
     fileResolver = new FileResolver(
       mockFileService as any,
       mockProjectService as any,
-      mockUserService as any
+      mockUserService as any,
+      mockProjectRequestService as any
     )
   })
 
@@ -182,6 +189,51 @@ describe('FileResolver', () => {
       await expect(fileResolver.file('test-file.jpg')).rejects.toThrow(
         'Access denied'
       )
+    })
+  })
+
+  describe('projectRequestFiles', () => {
+    it("lists a request's files for its claimed owner", async () => {
+      const currentUser = createMockUser({ id: 'user-1' })
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+      mockProjectRequestService.getProjectRequestById.mockResolvedValue({
+        id: 'request-1',
+        userId: 'user-1',
+      })
+      mockFileService.getProjectRequestFiles.mockResolvedValue([
+        createMockFileRecord({
+          projectId: null,
+          projectRequestId: 'request-1',
+          placement: 'logo',
+        }),
+      ])
+
+      const result = await fileResolver.projectRequestFiles('request-1')
+
+      expect(
+        mockProjectRequestService.getProjectRequestById
+      ).toHaveBeenCalledWith('request-1', 'user-1', currentUser.role)
+      expect(result).toEqual([
+        expect.objectContaining({
+          projectRequestId: 'request-1',
+          projectId: undefined,
+          placement: 'logo',
+        }),
+      ])
+    })
+
+    it('refuses someone who does not own the request', async () => {
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+        createMockUser({ id: 'user-2' })
+      )
+      mockProjectRequestService.getProjectRequestById.mockRejectedValue(
+        new Error('Access denied')
+      )
+
+      await expect(
+        fileResolver.projectRequestFiles('request-1')
+      ).rejects.toThrow('Access denied')
+      expect(mockFileService.getProjectRequestFiles).not.toHaveBeenCalled()
     })
   })
 
@@ -1360,6 +1412,54 @@ describe('FileResolver', () => {
           'Access denied'
         )
         expect(mockProjectService.getProjectById).not.toHaveBeenCalled()
+        expect(
+          mockFileService.generatePresignedDownloadUrl
+        ).not.toHaveBeenCalled()
+      })
+
+      it("should let a request's claimed owner download its files", async () => {
+        const file = createMockFile({
+          key: 'project-requests/request-1/1_logo_logo.png',
+          uploadedBy: 'admin-1',
+          projectId: undefined,
+          projectRequestId: 'request-1',
+        })
+        const currentUser = createMockUser({ id: 'user-1' })
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(currentUser)
+        mockProjectRequestService.getProjectRequestById.mockResolvedValue({
+          id: 'request-1',
+          userId: 'user-1',
+        })
+        mockFileService.generatePresignedDownloadUrl.mockResolvedValue(
+          'https://presigned-url.com'
+        )
+
+        await expect(fileResolver.downloadUrl(file as any)).resolves.toBe(
+          'https://presigned-url.com'
+        )
+        expect(
+          mockProjectRequestService.getProjectRequestById
+        ).toHaveBeenCalledWith('request-1', 'user-1', currentUser.role)
+      })
+
+      it("should deny anyone else a request's files", async () => {
+        const file = createMockFile({
+          key: 'project-requests/request-1/1_logo_logo.png',
+          projectId: undefined,
+          projectRequestId: 'request-1',
+        })
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+          createMockUser({ id: 'user-2' })
+        )
+        mockProjectRequestService.getProjectRequestById.mockRejectedValue(
+          new Error('Access denied')
+        )
+
+        await expect(fileResolver.downloadUrl(file as any)).rejects.toThrow(
+          'Access denied'
+        )
         expect(
           mockFileService.generatePresignedDownloadUrl
         ).not.toHaveBeenCalled()

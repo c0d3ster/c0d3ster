@@ -8,8 +8,11 @@ import { Environment, FilePlacement } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
+import { fetchRemoteImage } from '@/libs/RemoteImage'
 
 import { FileService } from './FileService'
+
+vi.mock('@/libs/RemoteImage', () => ({ fetchRemoteImage: vi.fn() }))
 
 // Mock AWS SDK
 let mockS3Send: any
@@ -566,6 +569,78 @@ describe('FileService', () => {
     })
   })
 
+  describe('storeProjectRequestImage', () => {
+    const options = {
+      projectRequestId: 'request-1',
+      url: 'https://alpha.example.com/img/logo.png',
+      placement: FilePlacement.Logo,
+      uploadedBy: 'admin-1',
+    }
+
+    beforeEach(() => {
+      vi.mocked(fetchRemoteImage).mockResolvedValue({
+        buffer: Buffer.from('png-bytes'),
+        contentType: 'image/png',
+        fileName: 'logo.png',
+      })
+    })
+
+    it("uploads under the request's prefix and records it with its placement", async () => {
+      const mockValues = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValue([{ id: 'file-1' }]),
+      })
+      mockDbInsert.mockReturnValue({ values: mockValues } as any)
+      mockS3Send.mockResolvedValue({})
+
+      const result = await fileService.storeProjectRequestImage(options)
+
+      expect(fetchRemoteImage).toHaveBeenCalledWith(options.url)
+
+      const put = vi.mocked(PutObjectCommand).mock.calls[0]?.[0]
+
+      expect(put?.Key).toMatch(/^project-requests\/request-1\/\d+_logo_logo\.png$/)
+      expect(put?.ContentType).toBe('image/png')
+      expect(mockValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectRequestId: 'request-1',
+          placement: FilePlacement.Logo,
+          contentType: 'image/png',
+          fileSize: 9,
+          filePath: put?.Key,
+          uploadedBy: 'admin-1',
+        })
+      )
+      expect(result).toEqual({ id: 'file-1' })
+    })
+
+    it('uploads nothing when the download is refused', async () => {
+      vi.mocked(fetchRemoteImage).mockRejectedValue(
+        new Error('That address is not allowed')
+      )
+
+      await expect(fileService.storeProjectRequestImage(options)).rejects.toThrow(
+        'not allowed'
+      )
+      expect(mockS3Send).not.toHaveBeenCalled()
+      expect(mockDbInsert).not.toHaveBeenCalled()
+    })
+
+    it('removes the object when the row cannot be saved', async () => {
+      mockDbInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          returning: vi.fn().mockRejectedValue(new Error('db down')),
+        }),
+      } as any)
+      mockS3Send.mockResolvedValue({})
+
+      await expect(fileService.storeProjectRequestImage(options)).rejects.toThrow(
+        'db down'
+      )
+      // One put, one delete
+      expect(mockS3Send).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('getProjectFileRecordByPath', () => {
     it('should return the matching record when one exists', async () => {
       const mockRecord = {
@@ -577,6 +652,7 @@ describe('FileService', () => {
         placement: null,
         isClientVisible: true,
         projectId: 'project-1',
+        projectRequestId: null,
         originalFileName: 'a.pdf',
         contentType: 'application/pdf',
         fileSize: 1024,
@@ -617,6 +693,7 @@ describe('FileService', () => {
         placement: null,
         isClientVisible: true,
         projectId: 'project-1',
+        projectRequestId: null,
         originalFileName: 'a.pdf',
         contentType: 'application/pdf',
         fileSize: 1024,
@@ -670,6 +747,7 @@ describe('FileService', () => {
           placement: null,
           isClientVisible: true,
           projectId: 'project-123',
+          projectRequestId: null,
           originalFileName: 'file1.jpg',
           contentType: 'image/jpeg',
           fileSize: 1024,
@@ -685,6 +763,7 @@ describe('FileService', () => {
           placement: null,
           isClientVisible: true,
           projectId: 'project-123',
+          projectRequestId: null,
           originalFileName: 'file2.png',
           contentType: 'image/png',
           fileSize: 2048,

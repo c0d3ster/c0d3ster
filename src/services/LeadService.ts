@@ -1,6 +1,17 @@
 import type { SQL } from 'drizzle-orm'
 
-import { and, asc, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
@@ -14,18 +25,29 @@ import type {
   DiscoveryRunRecord,
   LeadActivityRecord,
   LeadRecord,
+  LeadSiteContent,
+  ProjectRequestRecord,
 } from '@/models'
 
 import { WEBSITE_URL } from '@/constants'
-import { CalendarSyncStatus, LeadKind, LeadStatus } from '@/graphql/schema'
+import {
+  CalendarSyncStatus,
+  FilePlacement,
+  LeadKind,
+  LeadStatus,
+  ProjectType,
+} from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
+import { hasSlugConflict } from '@/utils/Project'
 
 import type { CalendarEventResult } from './GoogleCalendarService'
 
+import { FileService } from './FileService'
 import { GoogleCalendarService } from './GoogleCalendarService'
+import { generateClaimToken } from './ProjectRequestService'
 
 export type KnownLead = {
   placeId: string
@@ -197,9 +219,141 @@ const toFollowUpDescription = (lead: LeadRecord, note: string | null): string =>
 
 const BEARER_PREFIX = 'Bearer '
 
+type LeadImagePick ={ url: string; placement: FilePlacement }
+
+type ConvertLeadInput = {
+  leadId: string
+  images: LeadImagePick[]
+  userId: string
+}
+
+type LeadConversion = {
+  lead: LeadRecord
+  projectRequest: ProjectRequestRecord
+  failedImageUrls: string[]
+}
+
+const CONVERSION_PLACEMENTS = new Set<FilePlacement>([
+  FilePlacement.Logo,
+  FilePlacement.Hero,
+  FilePlacement.Gallery,
+])
+
+// Suffixes tried after the city on a name collision: -2, -3, ...
+const MAX_NAME_SUFFIX = 20
+
+const badInput = (message: string): GraphQLError =>
+  new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
+
+const alreadyConverted = (): GraphQLError =>
+  new GraphQLError('This lead has already been converted', {
+    extensions: { code: 'ALREADY_CONVERTED' },
+  })
+
+// Every image URL discovery found on the site; conversion downloads nothing else
+const siteImageUrls = (content: LeadSiteContent | null): Set<string> =>
+  new Set(
+    content
+      ? [
+          content.logoUrl,
+          content.faviconUrl,
+          ...content.heroCandidates,
+          ...content.images.map(({ url }) => url),
+        ].filter((url): url is string => Boolean(url))
+      : []
+  )
+
+const validateImagePicks = (
+  lead: LeadRecord,
+  images: LeadImagePick[]
+): LeadImagePick[] => {
+  const allowed = siteImageUrls(lead.siteContent)
+  const picks = [...new Map(images.map((image) => [image.url, image])).values()]
+  for (const { url, placement } of picks) {
+    if (!CONVERSION_PLACEMENTS.has(placement)) {
+      throw badInput('Images can only be placed as logo, hero or gallery')
+    }
+    if (!allowed.has(url)) {
+      throw badInput(`Not an image from this lead's site: ${url}`)
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      throw badInput(`Only http and https images can be copied: ${url}`)
+    }
+  }
+  return picks
+}
+
+const nameCandidates = ({ name, city }: LeadRecord): string[] => {
+  const withCity = city ? `${name} ${city}` : name
+  const suffixed = Array.from(
+    { length: MAX_NAME_SUFFIX - 1 },
+    (_, index) => `${withCity}-${index + 2}`
+  )
+  return [...new Set([name, withCity, ...suffixed])]
+}
+
+const formatLocation = ({ city, state }: LeadRecord): string =>
+  [city, state].filter(Boolean).join(', ')
+
+// The site's own words first, then what discovery knows about the business
+const toRequestDescription = (lead: LeadRecord): string => {
+  const location = formatLocation(lead)
+  const template = [
+    `Website for ${lead.name}${lead.vertical ? `, a ${lead.vertical}` : ''}${location ? ` in ${location}` : ''}.`,
+    lead.url ? `Current site: ${lead.url}` : 'No current website.',
+  ].join(' ')
+  const content = lead.siteContent
+  return [content?.headline, content?.description, content?.about, template]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+const formatSignals = (lead: LeadRecord): string | null => {
+  const entries = Object.entries(lead.signals ?? {}).filter(
+    ([, value]) => value != null
+  )
+  if (entries.length === 0) return null
+  return `Signals: ${entries.map(([key, value]) => `${key} ${value}`).join(', ')}`
+}
+
+const toAdditionalInfo = (lead: LeadRecord): string => {
+  const content = lead.siteContent
+  const colors = content?.brandColors
+  const scoreLine =
+    lead.score == null
+      ? null
+      : `Score: ${lead.score}${lead.previousScore == null ? '' : ` (was ${lead.previousScore})`}${lead.pitch ? ', pitch' : ''}`
+  return [
+    'From lead discovery',
+    scoreLine,
+    `Kind: ${lead.kind}`,
+    lead.rating == null
+      ? null
+      : `Rating: ${lead.rating} (${lead.reviewCount} reviews)`,
+    formatSignals(lead),
+    content?.hours && `Hours: ${content.hours}`,
+    (content?.footer?.phone ?? lead.phone) &&
+      `Phone: ${content?.footer?.phone ?? lead.phone}`,
+    (content?.footer?.address ?? lead.address) &&
+      `Address: ${content?.footer?.address ?? lead.address}`,
+    content?.socials.length &&
+      `Socials: ${content.socials.map(({ platform, url }) => `${platform} ${url}`).join(', ')}`,
+    colors &&
+      `Brand colors: ${Object.entries(colors)
+        .filter(([, value]) => value)
+        .map(([key, value]) => `${key} ${value}`)
+        .join(', ')}`,
+    content?.fonts.length && `Fonts: ${content.fonts.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export class LeadService {
   constructor(
-    private calendarService: GoogleCalendarService = new GoogleCalendarService()
+    private calendarService: GoogleCalendarService = new GoogleCalendarService(),
+    // Lazy: FileService throws without R2 env vars, and only conversion needs it
+    private getFileService: () => FileService = () => new FileService()
   ) {}
 
   /**
@@ -398,6 +552,105 @@ export class LeadService {
       .where(eq(schemas.leads.id, lead.id))
       .returning()
     return { lead: updated ?? lead, calendarStatus: result.status }
+  }
+
+  /**
+   * Admin only (checked by the resolver). Create an unowned project request pre-filled from the
+   * lead, link it on the lead, then copy the picked site images into R2 as the request's files.
+   * A failed image doesn't undo the conversion; its URL comes back in failedImageUrls.
+   */
+  async convertLeadToProjectRequest({
+    leadId,
+    images,
+    userId,
+  }: ConvertLeadInput): Promise<LeadConversion> {
+    const lead = await this.getLead(leadId)
+    if (lead.projectRequestId) throw alreadyConverted()
+    const picks = validateImagePicks(lead, images)
+    const projectName = await this.pickProjectName(lead)
+
+    const { projectRequest, linkedLead } = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(schemas.projectRequests)
+        .values({
+          userId: null,
+          contactEmail: null,
+          claimToken: generateClaimToken(),
+          createdBy: userId,
+          projectName,
+          title: projectName,
+          description: toRequestDescription(lead),
+          projectType: ProjectType.Website,
+          features: lead.detectedFeatures ?? [],
+          additionalInfo: toAdditionalInfo(lead),
+        })
+        .returning()
+      if (!created) {
+        throw new GraphQLError('Failed to create project request', {
+          extensions: { code: 'CREATION_FAILED' },
+        })
+      }
+      // Conditional, so a double submit rolls back its request instead of making a second one
+      const [linked] = await tx
+        .update(leads)
+        .set({ projectRequestId: created.id })
+        .where(and(eq(leads.id, leadId), isNull(leads.projectRequestId)))
+        .returning()
+      if (!linked) throw alreadyConverted()
+      return { projectRequest: created, linkedLead: linked }
+    })
+
+    const failedImageUrls = await this.copyImages(projectRequest.id, picks, userId)
+    logger.info('Converted lead to project request', {
+      leadId,
+      projectRequestId: projectRequest.id,
+      images: picks.length,
+      failedImages: failedImageUrls.length,
+    })
+    return { lead: linkedLead, projectRequest, failedImageUrls }
+  }
+
+  private async pickProjectName(lead: LeadRecord): Promise<string> {
+    const existing = await db.query.projects.findMany({
+      columns: { id: true, projectName: true },
+    })
+    const name = nameCandidates(lead).find(
+      (candidate) => !hasSlugConflict(candidate, existing)
+    )
+    if (!name) {
+      throw new GraphQLError('A project with this name already exists', {
+        extensions: { code: 'DUPLICATE_SLUG' },
+      })
+    }
+    return name
+  }
+
+  private async copyImages(
+    projectRequestId: string,
+    picks: LeadImagePick[],
+    userId: string
+  ): Promise<string[]> {
+    if (picks.length === 0) return []
+    const fileService = this.getFileService()
+    const results = await Promise.allSettled(
+      picks.map(({ url, placement }) =>
+        fileService.storeProjectRequestImage({
+          projectRequestId,
+          url,
+          placement,
+          uploadedBy: userId,
+        }))
+    )
+    return picks.flatMap(({ url }, index) => {
+      const result = results[index]
+      if (result?.status !== 'rejected') return []
+      logger.warn('Lead image copy failed', {
+        projectRequestId,
+        url,
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      })
+      return [url]
+    })
   }
 
   /**

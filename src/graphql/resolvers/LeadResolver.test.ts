@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { LeadResolver } from '@/graphql/resolvers/LeadResolver'
 import {
   CalendarSyncStatus,
+  FilePlacement,
   LeadKind,
   LeadStatus,
   UserRole,
@@ -37,8 +38,7 @@ const createMockLead = (overrides = {}) => ({
   detectedFeatures: [],
   notes: null,
   screenshotFileId: null,
-  logoFileId: null,
-  heroFileId: null,
+  siteContent: null,
   hasLogo: null,
   status: LeadStatus.New,
   firstSeenRunId: 'run-1',
@@ -96,6 +96,11 @@ describe('LeadResolver', () => {
         'syncLeadFollowUp',
         () => resolver.syncLeadFollowUp('lead-1', 'America/New_York'),
       ],
+      ['lead', () => resolver.lead('lead-1')],
+      [
+        'convertLeadToProjectRequest',
+        () => resolver.convertLeadToProjectRequest('lead-1', []),
+      ],
     ])('%s rejects before touching the service', async (_, call) => {
       await expect(call()).rejects.toThrow('Admin permissions required')
       expect(userService.checkPermission).toHaveBeenCalledWith(
@@ -107,6 +112,8 @@ describe('LeadResolver', () => {
       expect(leadService.setLeadStatus).not.toHaveBeenCalled()
       expect(leadService.getLeadActivity).not.toHaveBeenCalled()
       expect(leadService.syncFollowUpToCalendar).not.toHaveBeenCalled()
+      expect(leadService.getLead).not.toHaveBeenCalled()
+      expect(leadService.convertLeadToProjectRequest).not.toHaveBeenCalled()
     })
   })
 
@@ -275,6 +282,29 @@ describe('LeadResolver', () => {
         resolver.scheduleLeadFollowUp('lead-1', date, zone)
       ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } })
       expect(leadService.setLeadStatus).not.toHaveBeenCalled()
+    })
+
+    it('convertLeadToProjectRequest converts as the current admin', async () => {
+      const images = [
+        { url: 'https://good.example.com/logo.png', placement: FilePlacement.Logo },
+      ]
+      leadService.convertLeadToProjectRequest.mockResolvedValue({
+        lead: createMockLead({ projectRequestId: 'request-1' }),
+        projectRequest: { id: 'request-1' },
+        failedImageUrls: ['https://good.example.com/hero.jpg'],
+      })
+
+      const result = await resolver.convertLeadToProjectRequest('lead-1', images)
+
+      expect(leadService.convertLeadToProjectRequest).toHaveBeenCalledWith({
+        leadId: 'lead-1',
+        images,
+        userId: 'admin-1',
+      })
+      expect(result).toMatchObject({
+        lead: { id: 'lead-1', projectRequestId: 'request-1' },
+        failedImageUrls: ['https://good.example.com/hero.jpg'],
+      })
     })
 
     it('setLeadStatus stores a blank note as null', async () => {

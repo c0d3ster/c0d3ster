@@ -9,6 +9,7 @@ import {
   ProjectType,
 } from '@/graphql/schema'
 import { db } from '@/libs/DB'
+import { schemas } from '@/models'
 import { isAdminRole } from '@/utils'
 import { assertProjectNameAvailable } from '@/utils/ProjectName'
 
@@ -482,6 +483,40 @@ describe('ProjectRequestService', () => {
 
       expect(mockDbTransaction).toHaveBeenCalled()
       expect(result).toEqual(mockProject)
+    })
+
+    it("moves the request's files to the new project in the same transaction", async () => {
+      mockDbQuery.findFirst.mockResolvedValue({
+        ...mockProjectRequest,
+        status: ProjectStatus.InReview,
+      })
+      mockIsAdminRole.mockReturnValue(true)
+      const update = vi.fn()
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([{ id: 'request-123' }]),
+        }),
+      })
+      update.mockReturnValue({ set })
+
+      mockDbTransaction.mockImplementation(async (callback) =>
+        callback({
+          update,
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockReturnValue({
+              returning: vi.fn().mockResolvedValue([{ id: 'project-123' }]),
+            }),
+          }),
+        } as any))
+
+      await projectRequestService.approveProjectRequest(
+        'request-123',
+        'admin-user',
+        'admin'
+      )
+
+      expect(update).toHaveBeenCalledWith(schemas.files)
+      expect(set).toHaveBeenCalledWith({ projectId: 'project-123' })
     })
 
     it('should not approve a request whose name now matches an existing project', async () => {

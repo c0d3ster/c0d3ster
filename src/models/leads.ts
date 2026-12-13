@@ -47,6 +47,50 @@ type LeadSignals = Partial<
   >
 >
 
+type SiteImage = {
+  url: string
+  alt?: string
+  width?: number
+  height?: number
+  kind: 'logo' | 'icon' | 'photo'
+  pageUrl: string
+  // Order on its page, from the top
+  order: number
+}
+
+type NavItem = {
+  label: string
+  url: string
+  children?: NavItem[]
+}
+
+// the-modernizer's LeadSiteContent (#20): what inspection found on the business's own site.
+// Image URLs are the originals; conversion copies the picked ones into R2.
+export type LeadSiteContent = {
+  capturedAt: string
+  siteName: string
+  tagline?: string
+  description?: string
+  headline?: string
+  about?: string
+  logoUrl?: string
+  faviconUrl?: string
+  heroCandidates: string[]
+  images: SiteImage[]
+  brandColors?: {
+    primary: string
+    secondary?: string
+    accent?: string
+    background?: string
+    text?: string
+  }
+  fonts: string[]
+  nav: NavItem[]
+  footer?: { phone?: string; email?: string; address?: string }
+  socials: { platform: string; url: string }[]
+  hours?: string
+}
+
 const score = (name: string) =>
   decimal(name, { precision: 5, scale: 2, mode: 'number' })
 
@@ -126,8 +170,8 @@ export const leads = pgTable(
     // Machine notes from the run, e.g. no_ssl
     notes: text('notes'),
     screenshotFileId: uuid('screenshot_file_id').references(() => files.id),
-    logoFileId: uuid('logo_file_id').references(() => files.id),
-    heroFileId: uuid('hero_file_id').references(() => files.id),
+    // Null until a run pushes it (C0D-17) and for leads with no site
+    siteContent: json('site_content').$type<LeadSiteContent>(),
     // Null when not inspected
     hasLogo: boolean('has_logo'),
     // Denormalized from the latest lead_activity row

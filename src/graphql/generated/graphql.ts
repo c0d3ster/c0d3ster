@@ -153,6 +153,7 @@ export type File = {
   readonly placement?: Maybe<FilePlacement>;
   readonly project?: Maybe<Scalars['String']['output']>;
   readonly projectId?: Maybe<Scalars['ID']['output']>;
+  readonly projectRequestId?: Maybe<Scalars['ID']['output']>;
   readonly uploadedAt: Scalars['String']['output'];
   readonly uploadedBy?: Maybe<Scalars['String']['output']>;
   readonly uploadedById?: Maybe<Scalars['ID']['output']>;
@@ -170,6 +171,7 @@ export enum FilePlacement {
   Document = 'Document',
   Gallery = 'Gallery',
   Hero = 'Hero',
+  Logo = 'Logo',
   Other = 'Other'
 }
 
@@ -281,6 +283,7 @@ export type Lead = {
   readonly reviewCount: Scalars['Int']['output'];
   readonly score?: Maybe<Scalars['Float']['output']>;
   readonly signals?: Maybe<LeadSignals>;
+  readonly siteContent?: Maybe<LeadSiteContent>;
   readonly state?: Maybe<Scalars['String']['output']>;
   readonly status: LeadStatus;
   readonly updatedAt: Scalars['String']['output'];
@@ -295,6 +298,17 @@ export type LeadActivityEntry = {
   readonly id: Scalars['ID']['output'];
   readonly note?: Maybe<Scalars['String']['output']>;
   readonly status: LeadStatus;
+};
+
+export type LeadConversionImageInput = {
+  readonly placement: FilePlacement;
+  readonly url: Scalars['String']['input'];
+};
+
+export type LeadConversionResult = {
+  readonly __typename?: 'LeadConversionResult';
+  readonly failedImageUrls: ReadonlyArray<Scalars['String']['output']>;
+  readonly lead: Lead;
 };
 
 export type LeadFilter = {
@@ -334,6 +348,24 @@ export type LeadSignals = {
   readonly visual?: Maybe<Scalars['Float']['output']>;
 };
 
+export type LeadSiteContent = {
+  readonly __typename?: 'LeadSiteContent';
+  readonly about?: Maybe<Scalars['String']['output']>;
+  readonly description?: Maybe<Scalars['String']['output']>;
+  readonly headline?: Maybe<Scalars['String']['output']>;
+  readonly heroCandidates: ReadonlyArray<Scalars['String']['output']>;
+  readonly images: ReadonlyArray<LeadSiteImage>;
+  readonly logoUrl?: Maybe<Scalars['String']['output']>;
+  readonly siteName: Scalars['String']['output'];
+};
+
+export type LeadSiteImage = {
+  readonly __typename?: 'LeadSiteImage';
+  readonly alt?: Maybe<Scalars['String']['output']>;
+  readonly kind: Scalars['String']['output'];
+  readonly url: Scalars['String']['output'];
+};
+
 /** Outreach status of a lead */
 export enum LeadStatus {
   DoNotContact = 'DoNotContact',
@@ -354,6 +386,7 @@ export type Mutation = {
   readonly assignProject: Project;
   readonly cancelInvoice: Invoice;
   readonly claimProjectRequest: ClaimProjectRequestResult;
+  readonly convertLeadToProjectRequest: LeadConversionResult;
   readonly createInvoice: Invoice;
   readonly createProjectRequest: ProjectRequest;
   readonly createProjectRequestOnBehalf: ProjectRequest;
@@ -400,6 +433,12 @@ export type MutationCancelInvoiceArgs = {
 
 export type MutationClaimProjectRequestArgs = {
   token: Scalars['String']['input'];
+};
+
+
+export type MutationConvertLeadToProjectRequestArgs = {
+  images: ReadonlyArray<LeadConversionImageInput>;
+  leadId: Scalars['ID']['input'];
 };
 
 
@@ -743,6 +782,7 @@ export type Query = {
   readonly getMyInvoices: ReadonlyArray<Invoice>;
   readonly getProjectInvoices: ReadonlyArray<Invoice>;
   readonly invoiceDashboardSummary: InvoiceDashboardSummary;
+  readonly lead: Lead;
   readonly leadActivity: ReadonlyArray<LeadActivityEntry>;
   readonly leads: ReadonlyArray<Lead>;
   readonly me?: Maybe<User>;
@@ -751,6 +791,7 @@ export type Query = {
   readonly projectBySlug?: Maybe<Project>;
   readonly projectFiles: ReadonlyArray<File>;
   readonly projectRequest?: Maybe<ProjectRequest>;
+  readonly projectRequestFiles: ReadonlyArray<File>;
   readonly projectRequests: ReadonlyArray<ProjectRequest>;
   readonly projects: ReadonlyArray<Project>;
   readonly suggestedInvoiceLineItems: ReadonlyArray<SuggestedInvoiceLineItem>;
@@ -791,6 +832,11 @@ export type QueryGetProjectInvoicesArgs = {
 };
 
 
+export type QueryLeadArgs = {
+  leadId: Scalars['ID']['input'];
+};
+
+
 export type QueryLeadActivityArgs = {
   leadId: Scalars['ID']['input'];
 };
@@ -818,6 +864,11 @@ export type QueryProjectFilesArgs = {
 
 export type QueryProjectRequestArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryProjectRequestFilesArgs = {
+  projectRequestId: Scalars['ID']['input'];
 };
 
 
@@ -1165,6 +1216,21 @@ export type SyncLeadFollowUpMutationVariables = Exact<{
 
 
 export type SyncLeadFollowUpMutation = { readonly __typename?: 'Mutation', readonly syncLeadFollowUp: { readonly __typename?: 'LeadFollowUpResult', readonly calendarStatus: CalendarSyncStatus, readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } } };
+
+export type GetLeadSiteContentQueryVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+}>;
+
+
+export type GetLeadSiteContentQuery = { readonly __typename?: 'Query', readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly siteContent?: { readonly __typename?: 'LeadSiteContent', readonly siteName: string, readonly logoUrl?: string | null, readonly heroCandidates: ReadonlyArray<string>, readonly images: ReadonlyArray<{ readonly __typename?: 'LeadSiteImage', readonly url: string, readonly alt?: string | null, readonly kind: string }> } | null } };
+
+export type ConvertLeadToProjectRequestMutationVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+  images: ReadonlyArray<LeadConversionImageInput> | LeadConversionImageInput;
+}>;
+
+
+export type ConvertLeadToProjectRequestMutation = { readonly __typename?: 'Mutation', readonly convertLeadToProjectRequest: { readonly __typename?: 'LeadConversionResult', readonly failedImageUrls: ReadonlyArray<string>, readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly projectRequestId?: string | null, readonly updatedAt: string } } };
 
 export type GetProjectsQueryVariables = Exact<{
   filter?: InputMaybe<ProjectFilter>;
@@ -2507,6 +2573,86 @@ export function useSyncLeadFollowUpMutation(baseOptions?: ApolloReactHooks.Mutat
         return ApolloReactHooks.useMutation<SyncLeadFollowUpMutation, SyncLeadFollowUpMutationVariables>(SyncLeadFollowUpDocument, options);
       }
 export type SyncLeadFollowUpMutationHookResult = ReturnType<typeof useSyncLeadFollowUpMutation>;
+export const GetLeadSiteContentDocument = gql`
+    query GetLeadSiteContent($leadId: ID!) {
+  lead(leadId: $leadId) {
+    id
+    siteContent {
+      siteName
+      logoUrl
+      heroCandidates
+      images {
+        url
+        alt
+        kind
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useGetLeadSiteContentQuery__
+ *
+ * To run a query within a React component, call `useGetLeadSiteContentQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetLeadSiteContentQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetLeadSiteContentQuery({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *   },
+ * });
+ */
+export function useGetLeadSiteContentQuery(baseOptions: ApolloReactHooks.QueryHookOptions<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>(GetLeadSiteContentDocument, options);
+      }
+export function useGetLeadSiteContentLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>(GetLeadSiteContentDocument, options);
+        }
+export type GetLeadSiteContentQueryHookResult = ReturnType<typeof useGetLeadSiteContentQuery>;
+export type GetLeadSiteContentLazyQueryHookResult = ReturnType<typeof useGetLeadSiteContentLazyQuery>;
+export const ConvertLeadToProjectRequestDocument = gql`
+    mutation ConvertLeadToProjectRequest($leadId: ID!, $images: [LeadConversionImageInput!]!) {
+  convertLeadToProjectRequest(leadId: $leadId, images: $images) {
+    failedImageUrls
+    lead {
+      id
+      projectRequestId
+      updatedAt
+    }
+  }
+}
+    `;
+
+/**
+ * __useConvertLeadToProjectRequestMutation__
+ *
+ * To run a mutation, you first call `useConvertLeadToProjectRequestMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useConvertLeadToProjectRequestMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [convertLeadToProjectRequestMutation, { data, loading, error }] = useConvertLeadToProjectRequestMutation({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *      images: // value for 'images'
+ *   },
+ * });
+ */
+export function useConvertLeadToProjectRequestMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<ConvertLeadToProjectRequestMutation, ConvertLeadToProjectRequestMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<ConvertLeadToProjectRequestMutation, ConvertLeadToProjectRequestMutationVariables>(ConvertLeadToProjectRequestDocument, options);
+      }
+export type ConvertLeadToProjectRequestMutationHookResult = ReturnType<typeof useConvertLeadToProjectRequestMutation>;
 export const GetProjectsDocument = gql`
     query GetProjects($filter: ProjectFilter, $userEmail: String) {
   projects(filter: $filter, userEmail: $userEmail) {

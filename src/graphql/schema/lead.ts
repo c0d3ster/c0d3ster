@@ -8,6 +8,7 @@ import {
   registerEnumType,
 } from 'type-graphql'
 
+import { FilePlacement } from './files'
 import { ProjectFeature } from './project'
 
 // Matches the-modernizer's LEAD_KINDS. dead_site: the listed site doesn't load (DNS, connection,
@@ -90,6 +91,44 @@ export class LeadSignals {
   performance?: number | null
 }
 
+@ObjectType('LeadSiteImage')
+export class LeadSiteImage {
+  @Field(() => String)
+  url!: string
+
+  @Field(() => String, { nullable: true })
+  alt?: string | null
+
+  // logo, icon or photo
+  @Field(() => String)
+  kind!: string
+}
+
+// The parts of the-modernizer's LeadSiteContent the UI reads; the column holds all of it
+@ObjectType('LeadSiteContent')
+export class LeadSiteContent {
+  @Field(() => String)
+  siteName!: string
+
+  @Field(() => String, { nullable: true })
+  headline?: string | null
+
+  @Field(() => String, { nullable: true })
+  description?: string | null
+
+  @Field(() => String, { nullable: true })
+  about?: string | null
+
+  @Field(() => String, { nullable: true })
+  logoUrl?: string | null
+
+  @Field(() => [String])
+  heroCandidates!: string[]
+
+  @Field(() => [LeadSiteImage])
+  images!: LeadSiteImage[]
+}
+
 @ObjectType('Lead')
 export class Lead {
   @Field(() => ID)
@@ -160,6 +199,10 @@ export class Lead {
   @Field(() => Boolean, { nullable: true })
   hasLogo?: boolean | null
 
+  // Up to 32KB each, so the list query leaves it out
+  @Field(() => LeadSiteContent, { nullable: true })
+  siteContent?: LeadSiteContent | null
+
   @Field(() => LeadStatus)
   status!: LeadStatus
 
@@ -204,6 +247,28 @@ export class LeadActivityEntry {
 
   @Field(() => String)
   createdAt!: string
+}
+
+// An image to copy into R2 when converting, picked from the lead's site content
+@InputType('LeadConversionImageInput')
+export class LeadConversionImageInput {
+  @Field(() => String)
+  url!: string
+
+  // logo, hero or gallery
+  @Field(() => FilePlacement)
+  placement!: FilePlacement
+}
+
+@ObjectType('LeadConversionResult')
+export class LeadConversionResult {
+  // projectRequestId is set on it
+  @Field(() => Lead)
+  lead!: Lead
+
+  // Picked images that couldn't be downloaded; the request exists without them
+  @Field(() => [String])
+  failedImageUrls!: string[]
 }
 
 @ObjectType('LeadFollowUpResult')

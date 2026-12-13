@@ -26,7 +26,7 @@ import { normalizeProjectStatusInput } from '@/utils/ProjectStatus'
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase()
 
-const generateClaimToken = (): string => randomBytes(32).toString('base64url')
+export const generateClaimToken = (): string => randomBytes(32).toString('base64url')
 
 const getClaimUrl = (token: string): string =>
   `${getBaseUrl().replace(/\/$/, '')}/dashboard/claim/${token}`
@@ -372,6 +372,12 @@ export class ProjectRequestService {
           extensions: { code: 'PROJECT_CREATION_FAILED' },
         })
       }
+
+      // The request's files (e.g. images copied from a lead's site) become project files
+      await tx
+        .update(schemas.files)
+        .set({ projectId: created.id })
+        .where(eq(schemas.files.projectRequestId, id))
 
       // Create status update record for the approval
       if (currentUserId) {
