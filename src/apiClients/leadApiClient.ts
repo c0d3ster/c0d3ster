@@ -13,6 +13,8 @@ import type {
   GetLeadsQueryVariables,
   ScheduleLeadFollowUpMutation,
   ScheduleLeadFollowUpMutationVariables,
+  SendProjectRequestEmailMutation,
+  SendProjectRequestEmailMutationVariables,
   SetLeadStatusMutation,
   SetLeadStatusMutationVariables,
   SyncLeadFollowUpMutation,
@@ -204,6 +206,31 @@ export const CONVERT_LEAD_TO_PROJECT_REQUEST = gql`
     }
   }
 `
+
+export const SEND_PROJECT_REQUEST_EMAIL = gql`
+  mutation SendProjectRequestEmail($leadId: ID!, $email: String) {
+    sendProjectRequestEmail(leadId: $leadId, email: $email) {
+      id
+      email
+      status
+      followUpAt
+      followUpEventUrl
+      updatedAt
+    }
+  }
+`
+
+// Retryable: a failed send leaves the status alone
+export const useSendProjectRequestEmail = (): useMutation.ResultTuple<
+  SendProjectRequestEmailMutation,
+  SendProjectRequestEmailMutationVariables
+> =>
+  useMutation<
+    SendProjectRequestEmailMutation,
+    SendProjectRequestEmailMutationVariables
+  >(SEND_PROJECT_REQUEST_EMAIL, {
+    refetchQueries: [GET_LEADS, GET_LEAD_ACTIVITY],
+  })
 
 export const useGetLeadSiteContent = (
   leadId: string
