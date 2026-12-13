@@ -6,6 +6,8 @@
 // stored; zod strips them. Ingest counts each kind from the leads instead.
 import { z } from 'zod'
 
+import type { LeadSiteContent } from '@/models'
+
 import { LeadKind, ProjectFeature } from '@/graphql/schema'
 
 const DISCOVERY_RUN_EXPORT_VERSION = 1
@@ -59,6 +61,62 @@ const detectedProjectFeatureSchema = z.object({
   detail: z.string(),
 })
 
+type SiteNavItem = LeadSiteContent['nav'][number]
+
+const siteImageSchema = z.object({
+  url: z.string().min(1),
+  alt: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  kind: z.enum(['logo', 'icon', 'photo']),
+  pageUrl: z.string(),
+  // Order on its page, from the top
+  order: z.number(),
+})
+
+// Typed so a recursive nav (children) still infers SiteNavItem
+const navItemSchema: z.ZodType<SiteNavItem> = z.lazy(() =>
+  z.object({
+    label: z.string(),
+    url: z.string(),
+    children: z.array(navItemSchema).optional(),
+  }))
+
+// the-modernizer's LeadSiteContent (#20). Its caps (3 hero candidates, 24 images, 12 nav items)
+// are enforced here too; the 32KB size cap is the modernizer's to apply before sending.
+const leadSiteContentSchema: z.ZodType<LeadSiteContent> = z.object({
+  capturedAt: z.string(),
+  siteName: z.string(),
+  tagline: z.string().optional(),
+  description: z.string().optional(),
+  headline: z.string().optional(),
+  about: z.string().optional(),
+  logoUrl: z.string().optional(),
+  faviconUrl: z.string().optional(),
+  heroCandidates: z.array(z.string()).max(3),
+  images: z.array(siteImageSchema).max(24),
+  brandColors: z
+    .object({
+      primary: z.string(),
+      secondary: z.string().optional(),
+      accent: z.string().optional(),
+      background: z.string().optional(),
+      text: z.string().optional(),
+    })
+    .optional(),
+  fonts: z.array(z.string()),
+  nav: z.array(navItemSchema).max(12),
+  footer: z
+    .object({
+      phone: z.string().optional(),
+      email: z.string().optional(),
+      address: z.string().optional(),
+    })
+    .optional(),
+  socials: z.array(z.object({ platform: z.string(), url: z.string() })),
+  hours: z.string().optional(),
+})
+
 const leadSchema = z.object({
   // Stable Google id: the upsert key across runs
   placeId: z.string().min(1),
@@ -80,6 +138,9 @@ const leadSchema = z.object({
   platform: z.array(z.string()),
   detectedFeatures: z.array(detectedProjectFeatureSchema),
   screenshotUrl: z.string().nullable(),
+  // Optional so a push from before #20 stays valid. Null when not inspected / no site.
+  hasLogo: z.boolean().nullish(),
+  siteContent: leadSiteContentSchema.nullish(),
 })
 
 const runCoverageSchema = z.object({
