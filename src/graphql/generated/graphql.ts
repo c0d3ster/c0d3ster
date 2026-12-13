@@ -282,6 +282,8 @@ export type Lead = {
   readonly rating?: Maybe<Scalars['Float']['output']>;
   readonly reviewCount: Scalars['Int']['output'];
   readonly score?: Maybe<Scalars['Float']['output']>;
+  readonly screenshotFileId?: Maybe<Scalars['ID']['output']>;
+  readonly screenshotUrl?: Maybe<Scalars['String']['output']>;
   readonly signals?: Maybe<LeadSignals>;
   readonly siteContent?: Maybe<LeadSiteContent>;
   readonly state?: Maybe<Scalars['String']['output']>;
@@ -298,6 +300,15 @@ export type LeadActivityEntry = {
   readonly id: Scalars['ID']['output'];
   readonly note?: Maybe<Scalars['String']['output']>;
   readonly status: LeadStatus;
+};
+
+export type LeadBrandColors = {
+  readonly __typename?: 'LeadBrandColors';
+  readonly accent?: Maybe<Scalars['String']['output']>;
+  readonly background?: Maybe<Scalars['String']['output']>;
+  readonly primary: Scalars['String']['output'];
+  readonly secondary?: Maybe<Scalars['String']['output']>;
+  readonly text?: Maybe<Scalars['String']['output']>;
 };
 
 export type LeadConversionImageInput = {
@@ -351,18 +362,28 @@ export type LeadSignals = {
 export type LeadSiteContent = {
   readonly __typename?: 'LeadSiteContent';
   readonly about?: Maybe<Scalars['String']['output']>;
+  readonly brandColors?: Maybe<LeadBrandColors>;
   readonly description?: Maybe<Scalars['String']['output']>;
   readonly headline?: Maybe<Scalars['String']['output']>;
   readonly heroCandidates: ReadonlyArray<Scalars['String']['output']>;
+  readonly hours?: Maybe<Scalars['String']['output']>;
   readonly images: ReadonlyArray<LeadSiteImage>;
   readonly logoUrl?: Maybe<Scalars['String']['output']>;
   readonly siteName: Scalars['String']['output'];
+  readonly socials: ReadonlyArray<LeadSiteSocial>;
+  readonly tagline?: Maybe<Scalars['String']['output']>;
 };
 
 export type LeadSiteImage = {
   readonly __typename?: 'LeadSiteImage';
   readonly alt?: Maybe<Scalars['String']['output']>;
   readonly kind: Scalars['String']['output'];
+  readonly url: Scalars['String']['output'];
+};
+
+export type LeadSiteSocial = {
+  readonly __typename?: 'LeadSiteSocial';
+  readonly platform: Scalars['String']['output'];
   readonly url: Scalars['String']['output'];
 };
 
@@ -1222,7 +1243,7 @@ export type GetLeadSiteContentQueryVariables = Exact<{
 }>;
 
 
-export type GetLeadSiteContentQuery = { readonly __typename?: 'Query', readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly siteContent?: { readonly __typename?: 'LeadSiteContent', readonly siteName: string, readonly logoUrl?: string | null, readonly heroCandidates: ReadonlyArray<string>, readonly images: ReadonlyArray<{ readonly __typename?: 'LeadSiteImage', readonly url: string, readonly alt?: string | null, readonly kind: string }> } | null } };
+export type GetLeadSiteContentQuery = { readonly __typename?: 'Query', readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly hasLogo?: boolean | null, readonly screenshotUrl?: string | null, readonly siteContent?: { readonly __typename?: 'LeadSiteContent', readonly siteName: string, readonly tagline?: string | null, readonly headline?: string | null, readonly about?: string | null, readonly logoUrl?: string | null, readonly heroCandidates: ReadonlyArray<string>, readonly hours?: string | null, readonly images: ReadonlyArray<{ readonly __typename?: 'LeadSiteImage', readonly url: string, readonly alt?: string | null, readonly kind: string }>, readonly brandColors?: { readonly __typename?: 'LeadBrandColors', readonly primary: string, readonly secondary?: string | null, readonly accent?: string | null, readonly background?: string | null, readonly text?: string | null } | null, readonly socials: ReadonlyArray<{ readonly __typename?: 'LeadSiteSocial', readonly platform: string, readonly url: string }> } | null } };
 
 export type ConvertLeadToProjectRequestMutationVariables = Exact<{
   leadId: Scalars['ID']['input'];
@@ -2577,8 +2598,13 @@ export const GetLeadSiteContentDocument = gql`
     query GetLeadSiteContent($leadId: ID!) {
   lead(leadId: $leadId) {
     id
+    hasLogo
+    screenshotUrl
     siteContent {
       siteName
+      tagline
+      headline
+      about
       logoUrl
       heroCandidates
       images {
@@ -2586,6 +2612,18 @@ export const GetLeadSiteContentDocument = gql`
         alt
         kind
       }
+      brandColors {
+        primary
+        secondary
+        accent
+        background
+        text
+      }
+      socials {
+        platform
+        url
+      }
+      hours
     }
   }
 }

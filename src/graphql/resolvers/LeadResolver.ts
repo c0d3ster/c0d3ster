@@ -1,5 +1,13 @@
 import { GraphQLError } from 'graphql'
-import { Arg, ID, Mutation, Query, Resolver } from 'type-graphql'
+import {
+  Arg,
+  FieldResolver,
+  ID,
+  Mutation,
+  Query,
+  Resolver,
+  Root,
+} from 'type-graphql'
 
 import type {
   DiscoveryRunRecord,
@@ -115,6 +123,12 @@ export class LeadResolver {
       userId: currentUser.id,
     })
     return toLead(lead)
+  }
+
+  // Every query and mutation returning a Lead is admin-only, so this needs no check of its own
+  @FieldResolver(() => String, { nullable: true })
+  async screenshotUrl(@Root() lead: Lead): Promise<string | null> {
+    return this.leadService.getScreenshotUrl(lead.screenshotFileId)
   }
 
   // One lead with its site content, which the list query leaves out

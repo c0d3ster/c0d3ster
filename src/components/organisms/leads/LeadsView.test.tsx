@@ -14,6 +14,8 @@ import type { DiscoveryRun, Lead, LeadFeatureCollection } from './leadMapUtils'
 
 import { LeadsView } from './LeadsView'
 
+const MAP_LOAD_TIMEOUT = 5000
+
 const mockUseGetDiscoveryRuns = vi.hoisted(() => vi.fn())
 const mockUseGetLeads = vi.hoisted(() => vi.fn())
 
@@ -28,6 +30,7 @@ vi.mock('@/apiClients/leadApiClient', () => ({
   useSetLeadStatus: () => [vi.fn(), { loading: false }],
   useScheduleLeadFollowUp: () => [vi.fn(), { loading: false }],
   useSyncLeadFollowUp: () => [vi.fn(), { loading: false }],
+  useGetLeadSiteContent: () => ({ dataState: 'empty' }),
   useGetLeadActivity: () => ({
     data: { leadActivity: [] },
     dataState: 'complete',
@@ -166,7 +169,10 @@ describe('LeadsView', () => {
     mockUseWatchPosition.mockReturnValue({ latitude: 36.85, longitude: -76.0 })
     render(<LeadsView />)
 
-    await waitFor(() => expect(mockTrigger).toHaveBeenCalledTimes(1))
+    // The first dynamic import of LeadMap can pass 1s under a full parallel run
+    await waitFor(() => expect(mockTrigger).toHaveBeenCalledTimes(1), {
+      timeout: MAP_LOAD_TIMEOUT,
+    })
 
     expect(screen.getByRole('img', { name: 'Your location' })).toBeTruthy()
 
@@ -247,7 +253,11 @@ describe('LeadsView', () => {
   it('maps only leads with coordinates', async () => {
     render(<LeadsView />)
 
-    expect((await screen.findByTestId('map-source')).dataset.count).toBe('2')
+    const source = await screen.findByTestId('map-source', undefined, {
+      timeout: MAP_LOAD_TIMEOUT,
+    })
+
+    expect(source.dataset.count).toBe('2')
   })
 
   it('applies filters to the list', () => {
