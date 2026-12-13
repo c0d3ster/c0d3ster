@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sendProjectRequestClaimEmail } from '@/emails'
 import {
+  LeadStatus,
   ProjectFeature,
   ProjectPriority,
   ProjectStatus,
@@ -75,6 +76,29 @@ describe('ProjectRequestService', () => {
     timeline: '2 months',
     contactPreference: 'EMAIL',
     additionalInfo: 'Info',
+  }
+
+  // Claims run in a transaction: first the request update, then the lead update for won
+  const mockClaimTransaction = (
+    requestRows: unknown[],
+    wonLeads: unknown[] = []
+  ) => {
+    const chain = (rows: unknown[]) =>
+      vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue(rows),
+        }),
+      })
+    const requestSet = chain(requestRows)
+    const leadSet = chain(wonLeads)
+    const activityValues = vi.fn().mockResolvedValue(undefined)
+    const update = vi
+      .fn()
+      .mockReturnValueOnce({ set: requestSet })
+      .mockReturnValueOnce({ set: leadSet })
+    mockDbTransaction.mockImplementation(async (cb: any) =>
+      cb({ update, insert: () => ({ values: activityValues }) }))
+    return { requestSet, leadSet, activityValues }
   }
 
   beforeEach(() => {
@@ -1018,15 +1042,8 @@ describe('ProjectRequestService', () => {
       claimToken: 'token-abc',
     }
 
-    const mockUpdateReturning = (rows: unknown[]) => {
-      const set = vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          returning: vi.fn().mockResolvedValue(rows),
-        }),
-      })
-      mockDbUpdate.mockReturnValue({ set } as any)
-      return set
-    }
+    const mockUpdateReturning = (rows: unknown[], wonLeads: unknown[] = []) =>
+      mockClaimTransaction(rows, wonLeads).requestSet
 
     it('assigns the request when a verified email matches', async () => {
       mockDbQuery.findFirst.mockResolvedValue(unclaimed)
@@ -1043,6 +1060,44 @@ describe('ProjectRequestService', () => {
         expect.objectContaining({ userId: 'user-9', claimedAt: expect.any(Date) })
       )
       expect(result).toEqual(claimed)
+    })
+
+    it('moves the converted lead to won with activity in the same transaction', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+      const { leadSet, activityValues } = mockClaimTransaction(
+        [{ ...unclaimed, userId: 'user-9' }],
+        [{ id: 'lead-1' }]
+      )
+
+      await projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+        'client@example.com',
+      ])
+
+      expect(mockDbTransaction).toHaveBeenCalledTimes(1)
+      expect(leadSet).toHaveBeenCalledWith(
+        expect.objectContaining({ status: LeadStatus.Won, followUpAt: null })
+      )
+      expect(activityValues).toHaveBeenCalledWith([
+        expect.objectContaining({
+          leadId: 'lead-1',
+          status: LeadStatus.Won,
+          createdBy: 'user-9',
+        }),
+      ])
+    })
+
+    it('writes no activity when the request came from no lead', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+      const { leadSet, activityValues } = mockClaimTransaction([
+        { ...unclaimed, userId: 'user-9' },
+      ])
+
+      await projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+        'client@example.com',
+      ])
+
+      expect(leadSet).toHaveBeenCalled()
+      expect(activityValues).not.toHaveBeenCalled()
     })
 
     it('rejects a signed-in user whose emails do not match', async () => {
@@ -1104,12 +1159,7 @@ describe('ProjectRequestService', () => {
 
   describe('claimPendingProjectRequestsForUser', () => {
     it('claims unowned requests for the verified emails', async () => {
-      const set = vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          returning: vi.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]),
-        }),
-      })
-      mockDbUpdate.mockReturnValue({ set } as any)
+      const { requestSet } = mockClaimTransaction([{ id: 'a' }, { id: 'b' }])
 
       const count =
         await projectRequestService.claimPendingProjectRequestsForUser(
@@ -1118,9 +1168,45 @@ describe('ProjectRequestService', () => {
         )
 
       expect(count).toBe(2)
-      expect(set).toHaveBeenCalledWith(
+      expect(requestSet).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-9' })
       )
+    })
+
+    it('moves leads converted into the claimed requests to won', async () => {
+      const { leadSet, activityValues } = mockClaimTransaction(
+        [{ id: 'a' }, { id: 'b' }],
+        [{ id: 'lead-1' }]
+      )
+
+      await projectRequestService.claimPendingProjectRequestsForUser('user-9', [
+        'client@example.com',
+      ])
+
+      expect(leadSet).toHaveBeenCalledWith(
+        expect.objectContaining({ status: LeadStatus.Won })
+      )
+      expect(activityValues).toHaveBeenCalledWith([
+        expect.objectContaining({
+          leadId: 'lead-1',
+          status: LeadStatus.Won,
+          note: 'Project request claimed',
+          createdBy: 'user-9',
+        }),
+      ])
+    })
+
+    it('leaves leads alone when nothing was claimed', async () => {
+      const { leadSet } = mockClaimTransaction([])
+
+      const count =
+        await projectRequestService.claimPendingProjectRequestsForUser(
+          'user-9',
+          ['client@example.com']
+        )
+
+      expect(count).toBe(0)
+      expect(leadSet).not.toHaveBeenCalled()
     })
 
     it('does nothing without verified emails', async () => {
@@ -1131,6 +1217,71 @@ describe('ProjectRequestService', () => {
         )
 
       expect(count).toBe(0)
+      expect(mockDbTransaction).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('sendClaimEmailToContact', () => {
+    const mockContactUpdate = (rows: unknown[]) => {
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue(rows),
+        }),
+      })
+      mockDbUpdate.mockReturnValue({ set } as any)
+      return set
+    }
+
+    it('sets the contact email on the unclaimed request and sends the claim link', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      const set = mockContactUpdate([
+        {
+          ...mockProjectRequest,
+          userId: null,
+          contactEmail: 'owner@shop.com',
+          claimToken: 'token-abc',
+        },
+      ])
+
+      await projectRequestService.sendClaimEmailToContact(
+        'request-123',
+        ' Owner@Shop.com ',
+        'admin'
+      )
+
+      expect(set).toHaveBeenCalledWith({ contactEmail: 'owner@shop.com' })
+      expect(mockSendClaimEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contactEmail: 'owner@shop.com',
+          claimUrl: expect.stringContaining('/dashboard/claim/token-abc'),
+        })
+      )
+    })
+
+    it('refuses a claimed request without sending', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockContactUpdate([])
+
+      await expect(
+        projectRequestService.sendClaimEmailToContact(
+          'request-123',
+          'owner@shop.com',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'ALREADY_CLAIMED' } })
+      expect(mockSendClaimEmail).not.toHaveBeenCalled()
+    })
+
+    it('refuses non-admins', async () => {
+      mockIsAdminRole.mockReturnValue(false)
+
+      await expect(
+        projectRequestService.sendClaimEmailToContact(
+          'request-123',
+          'owner@shop.com',
+          'client'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } })
       expect(mockDbUpdate).not.toHaveBeenCalled()
     })
   })

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
@@ -11,7 +11,7 @@ import type {
 import type { ProjectRequestRecord } from '@/models'
 
 import { sendProjectRequestClaimEmail } from '@/emails'
-import { ProjectStatus } from '@/graphql/schema'
+import { LeadStatus, ProjectStatus } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { logger } from '@/libs/Logger'
 import { getDefaultFeatures } from '@/libs/projectTypeFeatures'
@@ -31,7 +31,7 @@ export const generateClaimToken = (): string => randomBytes(32).toString('base64
 const getClaimUrl = (token: string): string =>
   `${getBaseUrl().replace(/\/$/, '')}/dashboard/claim/${token}`
 
-const parseContactEmail = (email: string): string => {
+export const parseContactEmail = (email: string): string => {
   const result = z.email().safeParse(normalizeEmail(email))
   if (!result.success) {
     throw new GraphQLError('A valid client email is required', {
@@ -39,6 +39,45 @@ const parseContactEmail = (email: string): string => {
     })
   }
   return result.data
+}
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+// A lead converted into a claimed request is won. Runs in the claim's transaction so the
+// lead never lags behind its request.
+const markLeadsWon = async (
+  tx: Transaction,
+  projectRequestIds: string[],
+  userId: string
+): Promise<void> => {
+  if (projectRequestIds.length === 0) return
+  const won = await tx
+    .update(schemas.leads)
+    .set({
+      status: LeadStatus.Won,
+      followUpAt: null,
+      followUpEventId: null,
+      followUpEventUrl: null,
+    })
+    .where(
+      and(
+        inArray(schemas.leads.projectRequestId, projectRequestIds),
+        ne(schemas.leads.status, LeadStatus.Won)
+      )
+    )
+    .returning({ id: schemas.leads.id })
+  if (won.length === 0) return
+  const createdAt = new Date()
+  await tx.insert(schemas.leadActivity).values(
+    won.map(({ id }) => ({
+      leadId: id,
+      status: LeadStatus.Won,
+      note: 'Project request claimed',
+      followUpAt: null,
+      createdBy: userId,
+      createdAt,
+    }))
+  )
 }
 
 const assertAdmin = (role?: string): void => {
@@ -555,24 +594,27 @@ export class ProjectRequestService {
       )
     }
 
-    const [claimed] = await db
-      .update(schemas.projectRequests)
-      .set({ userId: currentUserId, claimedAt: new Date() })
-      .where(
-        and(
-          eq(schemas.projectRequests.id, request.id),
-          isNull(schemas.projectRequests.userId)
+    return db.transaction(async (tx) => {
+      const [claimed] = await tx
+        .update(schemas.projectRequests)
+        .set({ userId: currentUserId, claimedAt: new Date() })
+        .where(
+          and(
+            eq(schemas.projectRequests.id, request.id),
+            isNull(schemas.projectRequests.userId)
+          )
         )
-      )
-      .returning()
+        .returning()
 
-    if (!claimed) {
-      throw new GraphQLError('This project request has already been claimed', {
-        extensions: { code: 'ALREADY_CLAIMED' },
-      })
-    }
+      if (!claimed) {
+        throw new GraphQLError('This project request has already been claimed', {
+          extensions: { code: 'ALREADY_CLAIMED' },
+        })
+      }
 
-    return claimed
+      await markLeadsWon(tx, [claimed.id], currentUserId)
+      return claimed
+    })
   }
 
   // Runs when an account is created, so a client who signs up without the link still gets
@@ -584,16 +626,24 @@ export class ProjectRequestService {
     const emails = [...new Set(verifiedEmails.map(normalizeEmail))]
     if (emails.length === 0) return 0
 
-    const claimed = await db
-      .update(schemas.projectRequests)
-      .set({ userId, claimedAt: new Date() })
-      .where(
-        and(
-          isNull(schemas.projectRequests.userId),
-          inArray(sql`lower(${schemas.projectRequests.contactEmail})`, emails)
+    const claimed = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(schemas.projectRequests)
+        .set({ userId, claimedAt: new Date() })
+        .where(
+          and(
+            isNull(schemas.projectRequests.userId),
+            inArray(sql`lower(${schemas.projectRequests.contactEmail})`, emails)
+          )
         )
+        .returning({ id: schemas.projectRequests.id })
+      await markLeadsWon(
+        tx,
+        rows.map(({ id }) => id),
+        userId
       )
-      .returning({ id: schemas.projectRequests.id })
+      return rows
+    })
 
     if (claimed.length > 0) {
       logger.info('Auto-claimed project requests', {
@@ -603,6 +653,37 @@ export class ProjectRequestService {
     }
 
     return claimed.length
+  }
+
+  // Points an unclaimed request at a client email and sends the claim link there. Used when a
+  // converted lead's request goes out; a failed send can be retried with the same call.
+  async sendClaimEmailToContact(
+    id: string,
+    clientEmail: string,
+    currentUserRole: string
+  ): Promise<ProjectRequestRecord> {
+    assertAdmin(currentUserRole)
+    const contactEmail = parseContactEmail(clientEmail)
+
+    const [request] = await db
+      .update(schemas.projectRequests)
+      .set({ contactEmail })
+      .where(
+        and(
+          eq(schemas.projectRequests.id, id),
+          isNull(schemas.projectRequests.userId)
+        )
+      )
+      .returning()
+
+    if (!request) {
+      throw new GraphQLError('Project request is missing or already claimed', {
+        extensions: { code: 'ALREADY_CLAIMED' },
+      })
+    }
+
+    await this.sendClaimEmail(request)
+    return request
   }
 
   private async sendClaimEmail(request: ProjectRequestRecord): Promise<void> {
