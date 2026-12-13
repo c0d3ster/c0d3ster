@@ -11,6 +11,7 @@ import { useGeolocation, useWatchPosition } from '@/hooks'
 import type { DiscoveryRun, LeadFilterState } from './leadMapUtils'
 
 import { CALENDAR_RETURN_PARAM, LEAD_PARAM } from './followUpUtils'
+import { LeadConvertAction } from './LeadConvertAction'
 import { LeadDetailSheet } from './LeadDetailSheet'
 import { getLeadDistanceMiles, sortLeadsByDistance } from './leadDetailUtils'
 import { LeadFilters } from './LeadFilters'
@@ -183,6 +184,7 @@ const LeadExplorer = ({
               }
               onClose={closeSheet}
               autoSyncCalendar={autoSyncCalendar}
+              actions={<LeadConvertAction lead={selectedLead} />}
             />
           )}
         </>
