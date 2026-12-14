@@ -31,8 +31,8 @@ export const LeadConvertDialog = ({
   onClose,
 }: LeadConvertDialogProps): React.ReactElement => {
   const titleId = useId()
-  const { data, dataState } = useGetLeadSiteContent(lead.id)
-  const loading = dataState !== 'complete'
+  const { data, dataState, error } = useGetLeadSiteContent(lead.id)
+  const loading = dataState !== 'complete' && !error
   const [convert, { loading: converting }] = useConvertLeadToProjectRequest()
   const images = useMemo(
     () =>
@@ -138,7 +138,12 @@ export const LeadConvertDialog = ({
             {loading && (
               <p className='font-mono text-sm text-green-300/70'>Loading site images…</p>
             )}
-            {!loading && images.length === 0 && (
+            {error && (
+              <p className='font-mono text-sm text-yellow-400'>
+                Could not load site images. The request is created without images.
+              </p>
+            )}
+            {!loading && !error && images.length === 0 && (
               <p className='font-mono text-sm text-green-300/70'>
                 No site images found. The request is created without images.
               </p>

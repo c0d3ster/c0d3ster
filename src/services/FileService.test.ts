@@ -598,7 +598,7 @@ describe('FileService', () => {
 
       const put = vi.mocked(PutObjectCommand).mock.calls[0]?.[0]
 
-      expect(put?.Key).toMatch(/^project-requests\/request-1\/\d+_logo_logo\.png$/)
+      expect(put?.Key).toMatch(/^project-requests\/request-1\/\d+_[0-9a-f-]{36}_logo_logo\.png$/)
       expect(put?.ContentType).toBe('image/png')
       expect(mockValues).toHaveBeenCalledWith(
         expect.objectContaining({

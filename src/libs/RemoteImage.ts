@@ -157,7 +157,11 @@ const fetchOnce = (url: URL, signal: AbortSignal): Promise<FetchResult> =>
         const { location } = response.headers
         if (status >= 300 && status < 400 && location) {
           response.resume()
-          resolve({ kind: 'redirect', location: new URL(location, url) })
+          try {
+            resolve({ kind: 'redirect', location: new URL(location, url) })
+          } catch {
+            reject(new RemoteImageError('Invalid redirect'))
+          }
           return
         }
         if (status < 200 || status >= 300) {
@@ -174,13 +178,9 @@ const fetchOnce = (url: URL, signal: AbortSignal): Promise<FetchResult> =>
     request.on('error', reject)
   })
 
-const looksLikeSvg = (buffer: Buffer): boolean => {
-  const head = buffer.subarray(0, 2048).toString('utf8')
-  return /<svg[\s>]/i.test(head) && !/<html[\s>]/i.test(head)
-}
-
 /**
- * The type from the bytes, not the server's header. PNG, JPEG, WebP, GIF or SVG.
+ * The type from the bytes, not the server's header. PNG, JPEG, WebP or GIF. SVG is left out
+ * to match the upload policy, since third-party SVGs can carry scripts.
  */
 export const detectImageType = async (
   buffer: Buffer
@@ -188,16 +188,19 @@ export const detectImageType = async (
   const sniffed = await fileTypeFromBuffer(buffer)
   const extension = sniffed && RASTER_TYPES[sniffed.mime]
   if (sniffed && extension) return { contentType: sniffed.mime, extension }
-  // file-type reports an SVG with an XML prolog as application/xml
-  const textual = !sniffed || sniffed.mime === 'application/xml'
-  if (textual && looksLikeSvg(buffer)) {
-    return { contentType: 'image/svg+xml', extension: 'svg' }
-  }
-  throw new RemoteImageError('Not a PNG, JPEG, WebP, GIF or SVG image')
+  throw new RemoteImageError('Not a PNG, JPEG, WebP or GIF image')
 }
 
-const toFileName = (url: URL, extension: string): string => {
-  const last = decodeURIComponent(url.pathname.split('/').pop() ?? '')
+const safeDecode = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+export const toFileName = (url: URL, extension: string): string => {
+  const last = safeDecode(url.pathname.split('/').pop() ?? '')
   const base = last.replace(/\.[^.]*$/, '').replace(/[^a-z0-9-]/gi, '_').slice(0, 80)
   return `${base || 'image'}.${extension}`
 }
