@@ -24,7 +24,8 @@ export const LeadConvertAction = ({
 }: LeadConvertActionProps): React.ReactElement => {
   const [open, setOpen] = useState(false)
 
-  if (lead.projectRequestId) {
+  // While the dialog is open it shows the result, even though the cached lead is converted
+  if (lead.projectRequestId && !open) {
     return (
       <Link
         href={`/dashboard/project-requests/${lead.projectRequestId}`}
@@ -37,9 +38,11 @@ export const LeadConvertAction = ({
 
   return (
     <>
-      <button type='button' onClick={() => setOpen(true)} className={actionClass}>
-        Convert to project request
-      </button>
+      {!lead.projectRequestId && (
+        <button type='button' onClick={() => setOpen(true)} className={actionClass}>
+          Convert to project request
+        </button>
+      )}
       {open && <LeadConvertDialog lead={lead} onClose={() => setOpen(false)} />}
     </>
   )

@@ -9,6 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { and, eq } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
+import { randomUUID } from 'node:crypto'
 
 import type { FilePlacement, FileUploadInput } from '@/graphql/schema'
 import type { FileRecord } from '@/models'
@@ -424,7 +425,7 @@ export class FileService {
   }): Promise<FileRecord> {
     const { projectRequestId, url, placement, uploadedBy } = options
     const image = await fetchRemoteImage(url)
-    const key = `project-requests/${projectRequestId}/${Date.now()}_${placement}_${image.fileName}`
+    const key = `project-requests/${projectRequestId}/${Date.now()}_${randomUUID()}_${placement}_${image.fileName}`
     await this.uploadFile(key, image.buffer, image.contentType)
 
     try {

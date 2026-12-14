@@ -11,6 +11,7 @@ import {
   isBlockedAddress,
   RemoteImageError,
   safeLookup,
+  toFileName,
 } from './RemoteImage'
 
 vi.mock('node:dns', () => ({ lookup: vi.fn() }))
@@ -133,20 +134,31 @@ describe('detectImageType', () => {
     })
   })
 
-  it('accepts an SVG', async () => {
+  it('rejects an SVG', async () => {
     const svg = Buffer.from(
       '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>'
     )
 
-    await expect(detectImageType(svg)).resolves.toEqual({
-      contentType: 'image/svg+xml',
-      extension: 'svg',
-    })
+    await expect(detectImageType(svg)).rejects.toBeInstanceOf(RemoteImageError)
   })
 
   it('rejects an HTML page', async () => {
     await expect(
       detectImageType(Buffer.from('<!doctype html><html><body></body></html>'))
     ).rejects.toBeInstanceOf(RemoteImageError)
+  })
+})
+
+describe('toFileName', () => {
+  it('keeps a stray percent sign instead of throwing', () => {
+    expect(toFileName(new URL('https://x.test/a/50%off.png'), 'png')).toBe(
+      '50_off.png'
+    )
+  })
+
+  it('decodes encoded segments', () => {
+    expect(toFileName(new URL('https://x.test/my%20pic.jpg'), 'jpg')).toBe(
+      'my_pic.jpg'
+    )
   })
 })
