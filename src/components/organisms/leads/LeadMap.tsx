@@ -52,8 +52,14 @@ const DIAMOND_PIXEL_RATIO = 2
 // Half the diamond's diagonal in CSS pixels at icon-size 1
 const DIAMOND_HALF_WIDTH = (DIAMOND_SIZE * 0.375) / DIAMOND_PIXEL_RATIO
 
-// Virginia Beach, the first market, until the leads fit the view
-const INITIAL_VIEW = { longitude: -76.03, latitude: 36.84, zoom: 10 }
+// Start on the continental US, then fly in once the leads fit or the user is
+// located. Bounds rather than a fixed zoom so it frames the US on any screen
+const INITIAL_VIEW = {
+  bounds: [
+    [-125, 24],
+    [-66.5, 49.5],
+  ] satisfies [[number, number], [number, number]],
+}
 
 const NOT_CLUSTER: ExpressionSpecification = ['!', ['has', 'point_count']]
 
