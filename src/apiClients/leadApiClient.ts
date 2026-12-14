@@ -210,7 +210,8 @@ export const useGetLeadSiteContent = (
 ): useQuery.Result<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables> =>
   useQuery<GetLeadSiteContentQuery, GetLeadSiteContentQueryVariables>(
     GET_LEAD_SITE_CONTENT,
-    { variables: { leadId } }
+    // Not cache-first: screenshotUrl is presigned and expires
+    { variables: { leadId }, fetchPolicy: 'cache-and-network' }
   )
 
 export const useConvertLeadToProjectRequest = (): useMutation.ResultTuple<

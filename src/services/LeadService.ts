@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { Buffer } from 'node:buffer'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 
 import type { LeadFilter } from '@/graphql/schema'
 import type {
@@ -684,26 +684,21 @@ export class LeadService {
   }
 
   /**
-   * The lead with this place id if the run first or last saw it, or null. Same limit as the run
-   * filter: no per-run membership table, so a lead seen only in a middle run isn't matched.
+   * The lead with this place id if this run is the last to have seen it, or null. Only the latest
+   * run counts, so re-pushing an older run's assets can't overwrite a newer screenshot.
    */
   async findLeadInRun(runId: string, placeId: string): Promise<LeadRecord | null> {
     const [lead] = await db
       .select()
       .from(leads)
-      .where(
-        and(
-          eq(leads.placeId, placeId),
-          or(eq(leads.firstSeenRunId, runId), eq(leads.lastSeenRunId, runId))
-        )
-      )
+      .where(and(eq(leads.placeId, placeId), eq(leads.lastSeenRunId, runId)))
       .limit(1)
     return lead ?? null
   }
 
   /**
    * Upload a lead's homepage screenshot to R2 as an admin-only file and link it on the lead,
-   * replacing (and deleting) the one it had. A failed delete of the old object is thrown, not
+   * replacing (and deleting) the one it had. A failed delete of the old object is logged and thrown, not
    * swallowed; the new screenshot is already linked by then.
    */
   async storeLeadScreenshot({
@@ -714,7 +709,7 @@ export class LeadService {
   }: StoreScreenshotInput): Promise<FileRecord> {
     const fileService = this.getFileService()
     const fileName = `screenshot.${extension}`
-    const key = `leads/${leadId}/screenshot-${Date.now()}.${extension}`
+    const key = `leads/${leadId}/screenshot-${randomUUID()}.${extension}`
     await fileService.uploadFile(key, buffer, contentType, { leadId })
 
     const { file, replaced } = await db
@@ -765,7 +760,17 @@ export class LeadService {
       })
 
     // After the commit, so the lead never points at a deleted object
-    if (replaced) await fileService.deleteFile(replaced.filePath)
+    if (replaced) {
+      await fileService.deleteFile(replaced.filePath).catch((deleteError: unknown) => {
+        // The old row is already gone, so log the key to make the orphan recoverable
+        logger.error('Failed to delete a replaced lead screenshot', {
+          error: deleteError,
+          key: replaced.filePath,
+          leadId,
+        })
+        throw deleteError
+      })
+    }
     logger.info('Stored lead screenshot', { leadId, key, replaced: Boolean(replaced) })
     return file
   }

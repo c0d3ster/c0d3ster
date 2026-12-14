@@ -1022,7 +1022,7 @@ describe('LeadService.storeLeadScreenshot', () => {
 
     const [key, buffer, contentType] = uploadFile.mock.calls[0] ?? []
 
-    expect(key).toMatch(new RegExp(`^leads/${LEAD_ID}/screenshot-\\d+\\.webp$`))
+    expect(key).toMatch(new RegExp(`^leads/${LEAD_ID}/screenshot-[0-9a-f-]{36}\\.webp$`))
     expect(buffer).toEqual(Buffer.from('webp-bytes'))
     expect(contentType).toBe('image/webp')
     expect(insertValues).toHaveBeenCalledWith(
@@ -1078,5 +1078,29 @@ describe('LeadService.storeLeadScreenshot', () => {
     lockedRow.mockResolvedValue([])
 
     await expect(store()).rejects.toThrow('Lead not found')
+  })
+})
+
+describe('LeadService.findLeadInRun', () => {
+  const service = new LeadService()
+  const { leads } = schemas
+
+  beforeEach(() => {
+    vi.mocked(eq).mockClear()
+    vi.mocked(or).mockClear()
+    const chain = {
+      from: () => chain,
+      where: () => chain,
+      limit: async () => [],
+    }
+    vi.mocked(db.select).mockReturnValue(chain as never)
+  })
+
+  it('only matches the run that last saw the lead', async () => {
+    await expect(service.findLeadInRun(RUN_ID, 'place-1')).resolves.toBeNull()
+
+    expect(eq).toHaveBeenCalledWith(leads.placeId, 'place-1')
+    expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, RUN_ID)
+    expect(eq).not.toHaveBeenCalledWith(leads.firstSeenRunId, RUN_ID)
   })
 })
