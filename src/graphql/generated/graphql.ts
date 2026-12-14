@@ -1252,14 +1252,6 @@ export type GetLeadSiteContentQueryVariables = Exact<{
 
 export type GetLeadSiteContentQuery = { readonly __typename?: 'Query', readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly hasLogo?: boolean | null, readonly screenshotUrl?: string | null, readonly siteContent?: { readonly __typename?: 'LeadSiteContent', readonly siteName: string, readonly tagline?: string | null, readonly headline?: string | null, readonly about?: string | null, readonly logoUrl?: string | null, readonly heroCandidates: ReadonlyArray<string>, readonly hours?: string | null, readonly images: ReadonlyArray<{ readonly __typename?: 'LeadSiteImage', readonly url: string, readonly alt?: string | null, readonly kind: string }>, readonly brandColors?: { readonly __typename?: 'LeadBrandColors', readonly primary: string, readonly secondary?: string | null, readonly accent?: string | null, readonly background?: string | null, readonly text?: string | null } | null, readonly socials: ReadonlyArray<{ readonly __typename?: 'LeadSiteSocial', readonly platform: string, readonly url: string }> } | null } };
 
-export type SendProjectRequestEmailMutationVariables = Exact<{
-  leadId: Scalars['ID']['input'];
-  email?: InputMaybe<Scalars['String']['input']>;
-}>;
-
-
-export type SendProjectRequestEmailMutation = { readonly __typename?: 'Mutation', readonly sendProjectRequestEmail: { readonly __typename?: 'Lead', readonly id: string, readonly email?: string | null, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } };
-
 export type ConvertLeadToProjectRequestMutationVariables = Exact<{
   leadId: Scalars['ID']['input'];
   images: ReadonlyArray<LeadConversionImageInput> | LeadConversionImageInput;
@@ -1267,6 +1259,14 @@ export type ConvertLeadToProjectRequestMutationVariables = Exact<{
 
 
 export type ConvertLeadToProjectRequestMutation = { readonly __typename?: 'Mutation', readonly convertLeadToProjectRequest: { readonly __typename?: 'LeadConversionResult', readonly failedImageUrls: ReadonlyArray<string>, readonly lead: { readonly __typename?: 'Lead', readonly id: string, readonly projectRequestId?: string | null, readonly updatedAt: string } } };
+
+export type SendProjectRequestEmailMutationVariables = Exact<{
+  leadId: Scalars['ID']['input'];
+  email?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type SendProjectRequestEmailMutation = { readonly __typename?: 'Mutation', readonly sendProjectRequestEmail: { readonly __typename?: 'Lead', readonly id: string, readonly email?: string | null, readonly status: LeadStatus, readonly followUpAt?: string | null, readonly followUpEventUrl?: string | null, readonly updatedAt: string } };
 
 export type GetProjectsQueryVariables = Exact<{
   filter?: InputMaybe<ProjectFilter>;
@@ -2670,42 +2670,6 @@ export function useGetLeadSiteContentLazyQuery(baseOptions?: ApolloReactHooks.La
         }
 export type GetLeadSiteContentQueryHookResult = ReturnType<typeof useGetLeadSiteContentQuery>;
 export type GetLeadSiteContentLazyQueryHookResult = ReturnType<typeof useGetLeadSiteContentLazyQuery>;
-export const SendProjectRequestEmailDocument = gql`
-    mutation SendProjectRequestEmail($leadId: ID!, $email: String) {
-  sendProjectRequestEmail(leadId: $leadId, email: $email) {
-    id
-    email
-    status
-    followUpAt
-    followUpEventUrl
-    updatedAt
-  }
-}
-    `;
-
-/**
- * __useSendProjectRequestEmailMutation__
- *
- * To run a mutation, you first call `useSendProjectRequestEmailMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useSendProjectRequestEmailMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [sendProjectRequestEmailMutation, { data, loading, error }] = useSendProjectRequestEmailMutation({
- *   variables: {
- *      leadId: // value for 'leadId'
- *      email: // value for 'email'
- *   },
- * });
- */
-export function useSendProjectRequestEmailMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<SendProjectRequestEmailMutation, SendProjectRequestEmailMutationVariables>) {
-        const options = {...defaultOptions, ...baseOptions}
-        return ApolloReactHooks.useMutation<SendProjectRequestEmailMutation, SendProjectRequestEmailMutationVariables>(SendProjectRequestEmailDocument, options);
-      }
-export type SendProjectRequestEmailMutationHookResult = ReturnType<typeof useSendProjectRequestEmailMutation>;
 export const ConvertLeadToProjectRequestDocument = gql`
     mutation ConvertLeadToProjectRequest($leadId: ID!, $images: [LeadConversionImageInput!]!) {
   convertLeadToProjectRequest(leadId: $leadId, images: $images) {
@@ -2742,6 +2706,42 @@ export function useConvertLeadToProjectRequestMutation(baseOptions?: ApolloReact
         return ApolloReactHooks.useMutation<ConvertLeadToProjectRequestMutation, ConvertLeadToProjectRequestMutationVariables>(ConvertLeadToProjectRequestDocument, options);
       }
 export type ConvertLeadToProjectRequestMutationHookResult = ReturnType<typeof useConvertLeadToProjectRequestMutation>;
+export const SendProjectRequestEmailDocument = gql`
+    mutation SendProjectRequestEmail($leadId: ID!, $email: String) {
+  sendProjectRequestEmail(leadId: $leadId, email: $email) {
+    id
+    email
+    status
+    followUpAt
+    followUpEventUrl
+    updatedAt
+  }
+}
+    `;
+
+/**
+ * __useSendProjectRequestEmailMutation__
+ *
+ * To run a mutation, you first call `useSendProjectRequestEmailMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSendProjectRequestEmailMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [sendProjectRequestEmailMutation, { data, loading, error }] = useSendProjectRequestEmailMutation({
+ *   variables: {
+ *      leadId: // value for 'leadId'
+ *      email: // value for 'email'
+ *   },
+ * });
+ */
+export function useSendProjectRequestEmailMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<SendProjectRequestEmailMutation, SendProjectRequestEmailMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<SendProjectRequestEmailMutation, SendProjectRequestEmailMutationVariables>(SendProjectRequestEmailDocument, options);
+      }
+export type SendProjectRequestEmailMutationHookResult = ReturnType<typeof useSendProjectRequestEmailMutation>;
 export const GetProjectsDocument = gql`
     query GetProjects($filter: ProjectFilter, $userEmail: String) {
   projects(filter: $filter, userEmail: $userEmail) {
