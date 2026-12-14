@@ -17,6 +17,8 @@ const errorResponse = (error: string, status: number): NextResponse =>
  * Store site content for leads already pushed in a run, in parts. A run too big for one request
  * (Vercel caps bodies at about 4.5MB) is pushed without siteContent, then its content follows in
  * batches here. JSON: `{ leads: [{ placeId, siteContent }] }`, 1-100 leads and up to 4MB per part.
+ * `siteContent` is required and strictly validated: any missing or invalid entry fails the whole
+ * part with a 400 and nothing is written, so a drifted re-send can't wipe stored content.
  * `:id` is our run id or the-modernizer's runId. Auth: `Authorization: Bearer <DISCOVERY_INGEST_TOKEN>`.
  * Only leads this run last saw are updated; the rest come back in `missingPlaceIds`. Safe to resend.
  */

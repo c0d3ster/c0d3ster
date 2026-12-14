@@ -118,15 +118,18 @@ describe('POST /api/discovery/runs/[id]/site-content', () => {
     expect(leadService.storeSiteContent).not.toHaveBeenCalled()
   })
 
-  it('stores unusable site content as null, like the run push', async () => {
-    const response = await push({
-      body: { leads: [{ placeId: 'place-1', siteContent: { capturedAt: 42 } }] },
-    })
+  it('rejects missing, null or invalid site content instead of overwriting with null', async () => {
+    const bad = [{ placeId: 'place-1' }, { placeId: 'place-1', siteContent: null }, { placeId: 'place-1', siteContent: { capturedAt: 42 } }]
 
-    expect(response.status).toBe(200)
-    expect(leadService.storeSiteContent).toHaveBeenCalledWith(RUN_ID, {
-      leads: [{ placeId: 'place-1', siteContent: null }],
-    })
+    for (const entry of bad) {
+      expect((await push({ body: { leads: [entry] } })).status).toBe(400)
+    }
+
+    // One bad entry rejects the whole part
+    expect(
+      (await push({ body: { leads: [{ placeId: 'place-1', siteContent }, { placeId: 'place-2' }] } })).status
+    ).toBe(400)
+    expect(leadService.storeSiteContent).not.toHaveBeenCalled()
   })
 
   it('returns 404 for an unknown run', async () => {

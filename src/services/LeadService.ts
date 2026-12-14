@@ -86,7 +86,7 @@ const { leads } = schemas
 // Columns a re-scan refreshes. Never status, activity, screenshot_file_id or project_request_id: those
 // belong to the visit history a re-scan must keep. Postgres evaluates every SET expression against
 // the old row, so previous_score reads the score and last_seen_run_id from before this run.
-const LEAD_CONFLICT_SET = {
+const BASE_LEAD_CONFLICT_SET = {
   name: sql`excluded.name`,
   vertical: sql`excluded.vertical`,
   phone: sql`excluded.phone`,
@@ -105,12 +105,19 @@ const LEAD_CONFLICT_SET = {
   signals: sql`excluded.signals`,
   detectedFeatures: sql`excluded.detected_features`,
   notes: sql`excluded.notes`,
-  // Replaced, not merged: a re-score without them clears the old ones
-  siteContent: sql`excluded.site_content`,
   hasLogo: sql`excluded.has_logo`,
   lastSeenRunId: sql`excluded.last_seen_run_id`,
   updatedAt: sql`now()`,
 }
+
+// Site content is replaced, not merged: a re-score without it clears the old one. A run pushed with
+// its content deferred to parts leaves it alone, since the parts are what fill it in.
+const leadConflictSet = (
+  siteContentDeferred: boolean
+): typeof BASE_LEAD_CONFLICT_SET & { siteContent?: SQL } =>
+  siteContentDeferred
+    ? BASE_LEAD_CONFLICT_SET
+    : { ...BASE_LEAD_CONFLICT_SET, siteContent: sql`excluded.site_content` }
 
 const blankToNull = (value: string): string | null =>
   value.trim() === '' ? null : value
@@ -873,7 +880,7 @@ export class LeadService {
       for (const { placeId, siteContent } of entries) {
         const rows = await tx
           .update(leads)
-          .set({ siteContent: siteContent ?? null, updatedAt: new Date() })
+          .set({ siteContent, updatedAt: new Date() })
           .where(and(eq(leads.placeId, placeId), eq(leads.lastSeenRunId, runId)))
           .returning({ placeId: leads.placeId })
         if (rows.length > 0) found.add(placeId)
@@ -954,7 +961,8 @@ export class LeadService {
         const rows = await tx
           .insert(leads)
           .values(batch.map((lead) => toLeadInsert(lead, payload, run.id)))
-          .onConflictDoUpdate({ target: leads.placeId, set: LEAD_CONFLICT_SET })
+          .onConflictDoUpdate({ target: leads.placeId, set: leadConflictSet(payload.siteContentDeferred === true),
+          })
           // xmax is 0 only on a freshly inserted row
           .returning({ inserted: sql<boolean>`(xmax = 0)` })
         created += rows.filter(({ inserted }) => inserted).length

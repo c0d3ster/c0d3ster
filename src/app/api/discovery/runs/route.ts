@@ -12,7 +12,9 @@ import { leadService } from '@/services'
  * Ingest a `DiscoveryRunExport` pushed by the-modernizer's `pnpm push-run`.
  * Auth: `Authorization: Bearer <DISCOVERY_INGEST_TOKEN>`. Re-pushing a run is a no-op.
  * Vercel caps request bodies at about 4.5MB, so a big run is pushed without siteContent and its
- * content follows in parts to `POST /api/discovery/runs/:id/site-content`.
+ * content follows in parts to `POST /api/discovery/runs/:id/site-content`. Set `siteContentDeferred: true`
+ * on such a run so ingest keeps the site content a re-seen lead already has; without it a re-push
+ * replaces site content like any other column.
  */
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
   if (!leadService.verifyIngestToken(request.headers.get('authorization'))) {

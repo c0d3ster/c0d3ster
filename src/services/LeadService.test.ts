@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, lte, or } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   DiscoveryRunExport,
@@ -434,6 +434,35 @@ describe('LeadService.ingestRun', () => {
     expect(Object.keys(fake.conflictSets[1] ?? {})).toEqual(
       expect.arrayContaining(['siteContent', 'hasLogo'])
     )
+  })
+
+  it('keeps stored site content when the run defers it to parts', async () => {
+    await service.ingestRun(
+      runExport('vb-1', [lead('A', { siteContent: ingestSiteContent })]),
+      null
+    )
+
+    await service.ingestRun(
+      { ...runExport('vb-2', [lead('A')]), siteContentDeferred: true },
+      null
+    )
+
+    expect(fake.leadRows.get('A')).toMatchObject({ siteContent: ingestSiteContent })
+    expect(Object.keys(fake.conflictSets[1] ?? {})).not.toContain('siteContent')
+  })
+
+  it('still clears site content when siteContentDeferred is false', async () => {
+    await service.ingestRun(
+      runExport('vb-1', [lead('A', { siteContent: ingestSiteContent })]),
+      null
+    )
+
+    await service.ingestRun(
+      { ...runExport('vb-2', [lead('A')]), siteContentDeferred: false },
+      null
+    )
+
+    expect(fake.leadRows.get('A')).toMatchObject({ siteContent: null })
   })
 })
 
@@ -1121,11 +1150,15 @@ describe('LeadService.storeSiteContent', () => {
       cb({ update: () => ({ set: updateSet }) } as never))
   })
 
+  afterEach(() => {
+    vi.mocked(eq).mockReset()
+  })
+
   it('replaces site content on leads the run last saw and reports the rest', async () => {
     const result = await service.storeSiteContent(RUN_ID, {
       leads: [
         { placeId: 'A', siteContent: ingestSiteContent },
-        { placeId: 'B', siteContent: null },
+        { placeId: 'B', siteContent: { ...ingestSiteContent, headline: 'B' } },
         { placeId: 'Z', siteContent: ingestSiteContent },
       ],
     })
@@ -1133,7 +1166,9 @@ describe('LeadService.storeSiteContent', () => {
     expect(result).toEqual({ updated: 2, missingPlaceIds: ['Z'] })
     expect(updateSet).toHaveBeenCalledTimes(3)
     expect(updateSet.mock.calls[0]?.[0]).toMatchObject({ siteContent: ingestSiteContent })
-    expect(updateSet.mock.calls[1]?.[0]).toMatchObject({ siteContent: null })
+    expect(updateSet.mock.calls[1]?.[0]).toMatchObject({
+      siteContent: { ...ingestSiteContent, headline: 'B' },
+    })
     expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, RUN_ID)
     expect(eq).not.toHaveBeenCalledWith(leads.firstSeenRunId, RUN_ID)
 
@@ -1146,7 +1181,7 @@ describe('LeadService.storeSiteContent', () => {
   it('writes a place listed twice once, with its last entry', async () => {
     await service.storeSiteContent(RUN_ID, {
       leads: [
-        { placeId: 'A', siteContent: null },
+        { placeId: 'A', siteContent: { ...ingestSiteContent, headline: 'first' } },
         { placeId: 'A', siteContent: ingestSiteContent },
       ],
     })
