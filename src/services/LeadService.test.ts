@@ -584,6 +584,22 @@ describe('LeadService.setLeadStatus', () => {
     expect(result).toEqual({ id: LEAD_ID, status: LeadStatus.Pitched })
   })
 
+  it('leaves a lead alone when it already has a skipped status', async () => {
+    const won = { id: LEAD_ID, status: LeadStatus.Won }
+    lockRow.mockResolvedValue([won])
+
+    const result = await service.setLeadStatus({
+      ...input,
+      status: LeadStatus.RequestSent,
+      unlessStatusIn: [LeadStatus.Won],
+    })
+
+    expect(lockRow).toHaveBeenCalledWith('update')
+    expect(set).not.toHaveBeenCalled()
+    expect(values).not.toHaveBeenCalled()
+    expect(result).toEqual(won)
+  })
+
   it('stores the follow up date on the lead and its activity row', async () => {
     const followUpAt = new Date('2026-12-15T14:00:00.000Z')
     returning.mockResolvedValue([{ id: LEAD_ID, status: LeadStatus.FollowUp }])
@@ -1187,6 +1203,8 @@ describe('LeadService.sendProjectRequestEmail', () => {
       status: LeadStatus.RequestSent,
       note: 'Project request emailed to owner@shop.com',
       userId: 'admin-1',
+      // A claim straight from the email may already have won the lead
+      unlessStatusIn: [LeadStatus.Won],
     })
     expect(result).toMatchObject({ status: LeadStatus.RequestSent })
   })

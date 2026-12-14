@@ -199,6 +199,9 @@ type SetLeadStatusInput = {
   userId: string
   // Only kept with the follow up status; any other status clears it
   followUpAt?: Date | null
+  // Leave the lead as it is when it already has one of these statuses (checked under the row
+  // lock). Lets an automatic move skip a lead that has since moved on, e.g. to won by a claim
+  unlessStatusIn?: LeadStatus[]
 }
 
 type SyncFollowUpInput = {
@@ -458,6 +461,7 @@ export class LeadService {
     note,
     userId,
     followUpAt = null,
+    unlessStatusIn = [],
   }: SetLeadStatusInput): Promise<LeadRecord> {
     const isFollowUp = status === LeadStatus.FollowUp
     if (!isUuid(leadId)) {
@@ -468,7 +472,7 @@ export class LeadService {
     return db.transaction(async (tx) => {
       // Lock the row so overlapping changes apply in order and the newest activity matches status
       const [locked] = await tx
-        .select({ id: leads.id })
+        .select()
         .from(leads)
         .where(eq(leads.id, leadId))
         .for('update')
@@ -477,6 +481,7 @@ export class LeadService {
           extensions: { code: 'NOT_FOUND' },
         })
       }
+      if (unlessStatusIn.includes(locked.status)) return locked
       const [lead] = await tx
         .update(leads)
         .set(
@@ -669,11 +674,13 @@ export class LeadService {
       to,
       userRole
     )
+    // The owner may claim straight from the email before this runs; a won lead stays won
     return this.setLeadStatus({
       leadId,
       status: LeadStatus.RequestSent,
       note: `Project request emailed to ${to}`,
       userId,
+      unlessStatusIn: [LeadStatus.Won],
     })
   }
 
