@@ -43,14 +43,22 @@ export const parseContactEmail = (email: string): string => {
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
+type ClaimedRequest = { id: string; createdBy: string | null }
+
 // A lead converted into a claimed request is won. Runs in the claim's transaction so the
-// lead never lags behind its request.
+// lead never lags behind its request. The activity is credited to the admin who created the
+// request, not the client who claimed it, so the client's account can still be deleted later
+// (lead_activity.created_by has no on-delete rule). The claimant is only a fallback for a
+// request whose creator was already removed.
 const markLeadsWon = async (
   tx: Transaction,
-  projectRequestIds: string[],
-  userId: string
+  requests: ClaimedRequest[],
+  claimantId: string
 ): Promise<void> => {
-  if (projectRequestIds.length === 0) return
+  if (requests.length === 0) return
+  const creatorByRequest = new Map(
+    requests.map(({ id, createdBy }) => [id, createdBy ?? claimantId])
+  )
   const won = await tx
     .update(schemas.leads)
     .set({
@@ -61,20 +69,28 @@ const markLeadsWon = async (
     })
     .where(
       and(
-        inArray(schemas.leads.projectRequestId, projectRequestIds),
+        inArray(
+          schemas.leads.projectRequestId,
+          requests.map(({ id }) => id)
+        ),
         ne(schemas.leads.status, LeadStatus.Won)
       )
     )
-    .returning({ id: schemas.leads.id })
+    .returning({
+      id: schemas.leads.id,
+      projectRequestId: schemas.leads.projectRequestId,
+    })
   if (won.length === 0) return
   const createdAt = new Date()
   await tx.insert(schemas.leadActivity).values(
-    won.map(({ id }) => ({
+    won.map(({ id, projectRequestId }) => ({
       leadId: id,
       status: LeadStatus.Won,
       note: 'Project request claimed',
       followUpAt: null,
-      createdBy: userId,
+      createdBy:
+        (projectRequestId && creatorByRequest.get(projectRequestId)) ||
+        claimantId,
       createdAt,
     }))
   )
@@ -612,7 +628,7 @@ export class ProjectRequestService {
         })
       }
 
-      await markLeadsWon(tx, [claimed.id], currentUserId)
+      await markLeadsWon(tx, [claimed], currentUserId)
       return claimed
     })
   }
@@ -636,12 +652,11 @@ export class ProjectRequestService {
             inArray(sql`lower(${schemas.projectRequests.contactEmail})`, emails)
           )
         )
-        .returning({ id: schemas.projectRequests.id })
-      await markLeadsWon(
-        tx,
-        rows.map(({ id }) => id),
-        userId
-      )
+        .returning({
+          id: schemas.projectRequests.id,
+          createdBy: schemas.projectRequests.createdBy,
+        })
+      await markLeadsWon(tx, rows, userId)
       return rows
     })
 
@@ -655,8 +670,10 @@ export class ProjectRequestService {
     return claimed.length
   }
 
-  // Points an unclaimed request at a client email and sends the claim link there. Used when a
-  // converted lead's request goes out; a failed send can be retried with the same call.
+  // Sends the claim link for an unclaimed request to a client email, then points the request
+  // at that email. Used when a converted lead's request goes out; a failed send can be retried
+  // with the same call. contactEmail only moves once the email went out, so a failed send (or a
+  // typo that bounces at the provider) never breaks a link already sent to the old address.
   async sendClaimEmailToContact(
     id: string,
     clientEmail: string,
@@ -664,25 +681,30 @@ export class ProjectRequestService {
   ): Promise<ProjectRequestRecord> {
     assertAdmin(currentUserRole)
     const contactEmail = parseContactEmail(clientEmail)
+    const unclaimed = and(
+      eq(schemas.projectRequests.id, id),
+      isNull(schemas.projectRequests.userId)
+    )
+    const alreadyClaimed = (): GraphQLError =>
+      new GraphQLError('Project request is missing or already claimed', {
+        extensions: { code: 'ALREADY_CLAIMED' },
+      })
+
+    const [existing] = await db
+      .select()
+      .from(schemas.projectRequests)
+      .where(unclaimed)
+    if (!existing) throw alreadyClaimed()
+
+    await this.sendClaimEmail({ ...existing, contactEmail })
 
     const [request] = await db
       .update(schemas.projectRequests)
       .set({ contactEmail })
-      .where(
-        and(
-          eq(schemas.projectRequests.id, id),
-          isNull(schemas.projectRequests.userId)
-        )
-      )
+      .where(unclaimed)
       .returning()
-
-    if (!request) {
-      throw new GraphQLError('Project request is missing or already claimed', {
-        extensions: { code: 'ALREADY_CLAIMED' },
-      })
-    }
-
-    await this.sendClaimEmail(request)
+    // Claimed between the send and this write: the claim stands and the email is moot
+    if (!request) throw alreadyClaimed()
     return request
   }
 

@@ -24,6 +24,12 @@ export const LeadSendRequestEmail = ({
 
   const trimmed = email.trim()
   const sent = lead.status === LeadStatus.RequestSent
+  // Claiming needs the address the request was last sent to, so a new one replaces the old link
+  const replacesEarlierLink =
+    sent &&
+    !!lead.email &&
+    !!trimmed &&
+    trimmed.toLowerCase() !== lead.email.toLowerCase()
 
   const send = async (): Promise<void> => {
     try {
@@ -62,6 +68,11 @@ export const LeadSendRequestEmail = ({
           {loading ? 'Sending...' : sent ? 'Resend' : 'Send'}
         </button>
       </div>
+      {replacesEarlierLink && (
+        <p className='mt-1 font-mono text-xs text-yellow-300/80'>
+          The link already sent to {lead.email} stops working once this sends.
+        </p>
+      )}
     </div>
   )
 }

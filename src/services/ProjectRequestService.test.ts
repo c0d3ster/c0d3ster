@@ -1065,8 +1065,8 @@ describe('ProjectRequestService', () => {
     it('moves the converted lead to won with activity in the same transaction', async () => {
       mockDbQuery.findFirst.mockResolvedValue(unclaimed)
       const { leadSet, activityValues } = mockClaimTransaction(
-        [{ ...unclaimed, userId: 'user-9' }],
-        [{ id: 'lead-1' }]
+        [{ ...unclaimed, userId: 'user-9', createdBy: 'admin-1' }],
+        [{ id: 'lead-1', projectRequestId: unclaimed.id }]
       )
 
       await projectRequestService.claimProjectRequest('token-abc', 'user-9', [
@@ -1077,12 +1077,29 @@ describe('ProjectRequestService', () => {
       expect(leadSet).toHaveBeenCalledWith(
         expect.objectContaining({ status: LeadStatus.Won, followUpAt: null })
       )
+      // Credited to the admin who made the request, so the client's account stays deletable
       expect(activityValues).toHaveBeenCalledWith([
         expect.objectContaining({
           leadId: 'lead-1',
           status: LeadStatus.Won,
-          createdBy: 'user-9',
+          createdBy: 'admin-1',
         }),
+      ])
+    })
+
+    it('credits the claimant when the request creator was removed', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(unclaimed)
+      const { activityValues } = mockClaimTransaction(
+        [{ ...unclaimed, userId: 'user-9', createdBy: null }],
+        [{ id: 'lead-1', projectRequestId: unclaimed.id }]
+      )
+
+      await projectRequestService.claimProjectRequest('token-abc', 'user-9', [
+        'client@example.com',
+      ])
+
+      expect(activityValues).toHaveBeenCalledWith([
+        expect.objectContaining({ leadId: 'lead-1', createdBy: 'user-9' }),
       ])
     })
 
@@ -1175,8 +1192,11 @@ describe('ProjectRequestService', () => {
 
     it('moves leads converted into the claimed requests to won', async () => {
       const { leadSet, activityValues } = mockClaimTransaction(
-        [{ id: 'a' }, { id: 'b' }],
-        [{ id: 'lead-1' }]
+        [
+          { id: 'a', createdBy: 'admin-1' },
+          { id: 'b', createdBy: 'admin-2' },
+        ],
+        [{ id: 'lead-1', projectRequestId: 'b' }]
       )
 
       await projectRequestService.claimPendingProjectRequestsForUser('user-9', [
@@ -1191,7 +1211,7 @@ describe('ProjectRequestService', () => {
           leadId: 'lead-1',
           status: LeadStatus.Won,
           note: 'Project request claimed',
-          createdBy: 'user-9',
+          createdBy: 'admin-2',
         }),
       ])
     })
@@ -1222,6 +1242,21 @@ describe('ProjectRequestService', () => {
   })
 
   describe('sendClaimEmailToContact', () => {
+    const unclaimedRequest = {
+      ...mockProjectRequest,
+      userId: null,
+      contactEmail: 'old@shop.com',
+      claimToken: 'token-abc',
+    }
+
+    const mockUnclaimedLookup = (rows: unknown[]): void => {
+      const chain = {
+        from: () => chain,
+        where: async () => rows,
+      }
+      vi.mocked(db.select).mockReturnValue(chain as any)
+    }
+
     const mockContactUpdate = (rows: unknown[]) => {
       const set = vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -1232,15 +1267,11 @@ describe('ProjectRequestService', () => {
       return set
     }
 
-    it('sets the contact email on the unclaimed request and sends the claim link', async () => {
+    it('sends the claim link, then sets the contact email', async () => {
       mockIsAdminRole.mockReturnValue(true)
+      mockUnclaimedLookup([unclaimedRequest])
       const set = mockContactUpdate([
-        {
-          ...mockProjectRequest,
-          userId: null,
-          contactEmail: 'owner@shop.com',
-          claimToken: 'token-abc',
-        },
+        { ...unclaimedRequest, contactEmail: 'owner@shop.com' },
       ])
 
       await projectRequestService.sendClaimEmailToContact(
@@ -1249,18 +1280,37 @@ describe('ProjectRequestService', () => {
         'admin'
       )
 
-      expect(set).toHaveBeenCalledWith({ contactEmail: 'owner@shop.com' })
       expect(mockSendClaimEmail).toHaveBeenCalledWith(
         expect.objectContaining({
           contactEmail: 'owner@shop.com',
           claimUrl: expect.stringContaining('/dashboard/claim/token-abc'),
         })
       )
+      expect(set).toHaveBeenCalledWith({ contactEmail: 'owner@shop.com' })
+      expect(mockSendClaimEmail.mock.invocationCallOrder[0]).toBeLessThan(
+        set.mock.invocationCallOrder[0]!
+      )
+    })
+
+    it('keeps the old contact email when the send fails', async () => {
+      mockIsAdminRole.mockReturnValue(true)
+      mockUnclaimedLookup([unclaimedRequest])
+      const set = mockContactUpdate([])
+      mockSendClaimEmail.mockRejectedValueOnce(new Error('bounced'))
+
+      await expect(
+        projectRequestService.sendClaimEmailToContact(
+          'request-123',
+          'ownr@shop.com',
+          'admin'
+        )
+      ).rejects.toMatchObject({ extensions: { code: 'CLAIM_EMAIL_ERROR' } })
+      expect(set).not.toHaveBeenCalled()
     })
 
     it('refuses a claimed request without sending', async () => {
       mockIsAdminRole.mockReturnValue(true)
-      mockContactUpdate([])
+      mockUnclaimedLookup([])
 
       await expect(
         projectRequestService.sendClaimEmailToContact(
