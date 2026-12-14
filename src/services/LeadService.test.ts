@@ -1097,6 +1097,65 @@ describe('LeadService.storeLeadScreenshot', () => {
   })
 })
 
+describe('LeadService.storeSiteContent', () => {
+  const service = new LeadService()
+  const { leads } = schemas
+  const updateSet = vi.fn()
+  // Place ids that have a lead last seen by RUN_ID
+  const inRun = new Set(['A', 'B'])
+  let currentPlaceId = ''
+
+  beforeEach(() => {
+    vi.mocked(eq).mockClear()
+    vi.mocked(eq).mockImplementation(((column: unknown, value: unknown) => {
+      if (column === leads.placeId) currentPlaceId = String(value)
+      return { column, value }
+    }) as never)
+    updateSet.mockReset().mockReturnValue({
+      where: () => ({
+        returning: async () =>
+          inRun.has(currentPlaceId) ? [{ placeId: currentPlaceId }] : [],
+      }),
+    })
+    vi.mocked(db.transaction).mockImplementation(async (cb) =>
+      cb({ update: () => ({ set: updateSet }) } as never))
+  })
+
+  it('replaces site content on leads the run last saw and reports the rest', async () => {
+    const result = await service.storeSiteContent(RUN_ID, {
+      leads: [
+        { placeId: 'A', siteContent: ingestSiteContent },
+        { placeId: 'B', siteContent: null },
+        { placeId: 'Z', siteContent: ingestSiteContent },
+      ],
+    })
+
+    expect(result).toEqual({ updated: 2, missingPlaceIds: ['Z'] })
+    expect(updateSet).toHaveBeenCalledTimes(3)
+    expect(updateSet.mock.calls[0]?.[0]).toMatchObject({ siteContent: ingestSiteContent })
+    expect(updateSet.mock.calls[1]?.[0]).toMatchObject({ siteContent: null })
+    expect(eq).toHaveBeenCalledWith(leads.lastSeenRunId, RUN_ID)
+    expect(eq).not.toHaveBeenCalledWith(leads.firstSeenRunId, RUN_ID)
+
+    // Never the visit history
+    for (const [values] of updateSet.mock.calls) {
+      for (const column of PROTECTED_COLUMNS) expect(values).not.toHaveProperty(column)
+    }
+  })
+
+  it('writes a place listed twice once, with its last entry', async () => {
+    await service.storeSiteContent(RUN_ID, {
+      leads: [
+        { placeId: 'A', siteContent: null },
+        { placeId: 'A', siteContent: ingestSiteContent },
+      ],
+    })
+
+    expect(updateSet).toHaveBeenCalledTimes(1)
+    expect(updateSet.mock.calls[0]?.[0]).toMatchObject({ siteContent: ingestSiteContent })
+  })
+})
+
 describe('LeadService.findLeadInRun', () => {
   const service = new LeadService()
   const { leads } = schemas
