@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { leadSiteContentSchema } from './discoveryRunExport'
+import { strictSiteContentSchema } from './discoveryRunExport'
 
 // Under Vercel's ~4.5MB body cap, with room for headers
 export const SITE_CONTENT_PART_MAX_BYTES = 4 * 1024 * 1024
@@ -13,8 +13,9 @@ export const siteContentPartSchema = z.object({
     .array(
       z.object({
         placeId: z.string().trim().min(1),
-        // Same soft-fail as the run push: content that doesn't fit is stored as null
-        siteContent: leadSiteContentSchema,
+        // Required and strict, unlike the run push: a missing or invalid entry is a 400, so a
+        // drifted re-send can't overwrite good stored content with null
+        siteContent: strictSiteContentSchema,
       })
     )
     .min(1)

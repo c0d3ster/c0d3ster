@@ -144,8 +144,15 @@ const normalizeSiteContent = (value: unknown): unknown => {
   }
 }
 
+// Required and strict, for the site-content part endpoint where the content is the whole payload:
+// anything that doesn't fit is a 400, never a silent null
+export const strictSiteContentSchema = z.preprocess(
+  normalizeSiteContent,
+  strictLeadSiteContentSchema
+)
+
 // Fails soft: site content that still doesn't fit becomes null for that lead, not a 400 for the run
-export const leadSiteContentSchema = z
+const leadSiteContentSchema = z
   .preprocess(normalizeSiteContent, strictLeadSiteContentSchema)
   .nullish()
   .catch(null)
@@ -207,6 +214,10 @@ export const discoveryRunExportSchema = z
     // Stored per run like pitchThreshold, so old runs keep their meaning
     maybeThreshold: z.number(),
     coverage: runCoverageSchema,
+    // c0d3ster-side extension, not in the-modernizer's export: set when the run is pushed without
+    // siteContent because its content follows in parts to /site-content. Ingest then keeps the
+    // site_content a re-seen lead already has instead of clearing it.
+    siteContentDeferred: z.boolean().optional(),
     leads: z.array(leadSchema),
   })
   .refine(
