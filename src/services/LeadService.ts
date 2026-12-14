@@ -20,6 +20,7 @@ import type { LeadFilter } from '@/graphql/schema'
 import type {
   DiscoveryRunExport,
   DiscoveryRunExportLead,
+  SiteContentPart,
 } from '@/libs/discovery'
 import type {
   DiscoveryRunRecord,
@@ -67,6 +68,12 @@ type IngestRunResult = {
   created: number
   updated: number
   skipped: number
+}
+
+type StoreSiteContentResult = {
+  updated: number
+  // Place ids this run isn't the latest to have seen (or never saw), left untouched
+  missingPlaceIds: string[]
 }
 
 type LeadInsert = typeof schemas.leads.$inferInsert
@@ -846,6 +853,42 @@ export class LeadService {
     })
     if (!file) return null
     return this.getFileService().generatePresignedDownloadUrl(file.filePath)
+  }
+
+  /**
+   * Store site content sent apart from the run push, for runs too big for one request. Each entry
+   * replaces the lead's site_content, but only on leads this run is the latest to have seen, so
+   * re-pushing an older run can't overwrite newer content. Re-sending a part just writes it again.
+   */
+  async storeSiteContent(
+    runId: string,
+    part: SiteContentPart
+  ): Promise<StoreSiteContentResult> {
+    // A place listed twice keeps its last entry, like the run push
+    const entries = [
+      ...new Map(part.leads.map((entry) => [entry.placeId, entry])).values(),
+    ]
+    const updatedPlaceIds = await db.transaction(async (tx) => {
+      const found = new Set<string>()
+      for (const { placeId, siteContent } of entries) {
+        const rows = await tx
+          .update(leads)
+          .set({ siteContent: siteContent ?? null, updatedAt: new Date() })
+          .where(and(eq(leads.placeId, placeId), eq(leads.lastSeenRunId, runId)))
+          .returning({ placeId: leads.placeId })
+        if (rows.length > 0) found.add(placeId)
+      }
+      return found
+    })
+    const missingPlaceIds = entries
+      .map(({ placeId }) => placeId)
+      .filter((placeId) => !updatedPlaceIds.has(placeId))
+    logger.info('Stored discovery site content', {
+      runId,
+      updated: updatedPlaceIds.size,
+      missing: missingPlaceIds.length,
+    })
+    return { updated: updatedPlaceIds.size, missingPlaceIds }
   }
 
   /**

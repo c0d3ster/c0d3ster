@@ -145,7 +145,7 @@ const normalizeSiteContent = (value: unknown): unknown => {
 }
 
 // Fails soft: site content that still doesn't fit becomes null for that lead, not a 400 for the run
-const leadSiteContentSchema = z
+export const leadSiteContentSchema = z
   .preprocess(normalizeSiteContent, strictLeadSiteContentSchema)
   .nullish()
   .catch(null)
