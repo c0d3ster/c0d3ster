@@ -84,7 +84,7 @@ const navItemSchema: z.ZodType<SiteNavItem> = z.lazy(() =>
 
 // the-modernizer's LeadSiteContent (#20). Its caps (3 hero candidates, 24 images, 12 nav items)
 // are enforced here too; the 32KB size cap is the modernizer's to apply before sending.
-const leadSiteContentSchema: z.ZodType<LeadSiteContent> = z.object({
+const strictLeadSiteContentSchema: z.ZodType<LeadSiteContent> = z.object({
   capturedAt: z.string(),
   siteName: z.string(),
   tagline: z.string().optional(),
@@ -117,6 +117,39 @@ const leadSiteContentSchema: z.ZodType<LeadSiteContent> = z.object({
   hours: z.string().optional(),
 })
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// Drop null fields (a missing value, not a wrong one), clamp the arrays to their caps, and default
+// socials, so drift in the modernizer's output doesn't fail the whole run
+const dropNulls = (value: unknown): unknown =>
+  isRecord(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null))
+    : value
+
+const normalizeSiteContent = (value: unknown): unknown => {
+  if (!isRecord(value)) return value
+  const content = dropNulls(value)
+  if (!isRecord(content)) return content
+  const clamp = (item: unknown, max: number): unknown =>
+    Array.isArray(item) ? item.slice(0, max) : item
+  return {
+    ...content,
+    heroCandidates: clamp(content.heroCandidates, 3),
+    images: clamp(content.images, 24),
+    nav: clamp(content.nav, 12),
+    socials: content.socials ?? [],
+    brandColors: dropNulls(content.brandColors),
+    footer: dropNulls(content.footer),
+  }
+}
+
+// Fails soft: site content that still doesn't fit becomes null for that lead, not a 400 for the run
+const leadSiteContentSchema = z
+  .preprocess(normalizeSiteContent, strictLeadSiteContentSchema)
+  .nullish()
+  .catch(null)
+
 const leadSchema = z.object({
   // Stable Google id: the upsert key across runs
   placeId: z.string().min(1),
@@ -140,7 +173,7 @@ const leadSchema = z.object({
   screenshotUrl: z.string().nullable(),
   // Optional so a push from before #20 stays valid. Null when not inspected / no site.
   hasLogo: z.boolean().nullish(),
-  siteContent: leadSiteContentSchema.nullish(),
+  siteContent: leadSiteContentSchema,
 })
 
 const runCoverageSchema = z.object({

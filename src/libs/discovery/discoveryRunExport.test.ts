@@ -173,16 +173,47 @@ describe('discoveryRunExportSchema', () => {
         ...siteContent,
         images: [{ ...siteContent.images[0], kind: 'banner' }],
       }],
-      ['more than 3 hero candidates', {
-        ...siteContent,
-        heroCandidates: ['a', 'b', 'c', 'd'],
-      }],
       ['a social without a url', { ...siteContent, socials: [{ platform: 'x' }] }],
-    ])('rejects %s', (_, content) => {
-      expect(
-        discoveryRunExportSchema.safeParse(withLead({ siteContent: content }))
-          .success
-      ).toBe(false)
+    ])('drops the site content, not the run, for %s', (_, content) => {
+      const parsed = discoveryRunExportSchema.parse(
+        withLead({ siteContent: content })
+      )
+
+      expect(parsed.leads[0]?.siteContent).toBeNull()
+      expect(parsed.leads[0]?.placeId).toBe(payload.leads[0]?.placeId)
+    })
+
+    it('truncates arrays over their caps', () => {
+      const parsed = discoveryRunExportSchema.parse(
+        withLead({
+          siteContent: {
+            ...siteContent,
+            heroCandidates: ['a', 'b', 'c', 'd'],
+            nav: Array.from({ length: 13 }, (_, i) => ({ label: `n${i}`, url: '/' })),
+            images: Array.from({ length: 25 }, (_, i) => ({
+              ...siteContent.images[0],
+              order: i,
+            })),
+          },
+        })
+      )
+
+      expect(parsed.leads[0]?.siteContent?.heroCandidates).toHaveLength(3)
+      expect(parsed.leads[0]?.siteContent?.nav).toHaveLength(12)
+      expect(parsed.leads[0]?.siteContent?.images).toHaveLength(24)
+    })
+
+    it('tolerates nulls in optional fields and missing socials', () => {
+      const { socials: _socials, ...rest } = siteContent
+      const parsed = discoveryRunExportSchema.parse(
+        withLead({
+          siteContent: { ...rest, tagline: null, hours: null, footer: { phone: null } },
+        })
+      )
+
+      expect(parsed.leads[0]?.siteContent?.siteName).toBe('Alpha Plumbing')
+      expect(parsed.leads[0]?.siteContent?.tagline).toBeUndefined()
+      expect(parsed.leads[0]?.siteContent?.socials).toEqual([])
     })
   })
 })
