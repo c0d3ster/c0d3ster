@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useGetProjectRequestById } from '@/apiClients/projectRequestApiClient'
@@ -29,6 +29,7 @@ vi.mock('@/apiClients/projectRequestApiClient', () => ({
   useGetProjectRequestById: vi.fn(),
   useApproveProjectRequest: () => [vi.fn()],
   useUpdateProjectRequestStatus: () => [vi.fn()],
+  useUpdateProjectRequest: () => [vi.fn(), { loading: false }],
 }))
 
 vi.mock('@/apiClients/userApiClient', () => ({
@@ -254,6 +255,69 @@ describe('ProjectRequestDetail', () => {
       screen.getByRole('button', { name: /approve & create project/i })
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /reject/i })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['no one has been emailed', null, /no client has been sent this request/i],
+    ['a claim is pending', 'owner@example.com', /waiting for owner@example.com/i],
+  ])('says the request is unclaimed when %s', (_, contactEmail, message) => {
+    mockMeWithRole('admin')
+    mockUseGetProjectRequestById.mockReturnValue({
+      data: {
+        projectRequest: createMockProjectRequest({
+          ...mockRequest,
+          user: null,
+          contactEmail,
+        }),
+      },
+      loading: false,
+      error: undefined,
+    } as ReturnType<typeof useGetProjectRequestById>)
+
+    render(<ProjectRequestDetail id='1' />)
+
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /approve & create project/i })
+    ).toBeDisabled()
+  })
+
+  it('lets admins open and cancel the edit form', () => {
+    mockMeWithRole('admin')
+    mockUseGetProjectRequestById.mockReturnValue({
+      data: { projectRequest: mockRequest },
+      loading: false,
+      error: undefined,
+    } as ReturnType<typeof useGetProjectRequestById>)
+
+    render(<ProjectRequestDetail id='1' />)
+    fireEvent.click(screen.getByRole('button', { name: /edit request/i }))
+
+    expect(screen.getByLabelText(/budget/i)).toHaveValue(2500)
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+
+    expect(screen.getByText('$2,500')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a client', 'client', ProjectStatus.Requested],
+    ['an approved request', 'admin', ProjectStatus.Approved],
+  ])('does not offer editing for %s', (_, role, status) => {
+    mockMeWithRole(role)
+    mockUseGetProjectRequestById.mockReturnValue({
+      data: {
+        projectRequest: createMockProjectRequest({ ...mockRequest, status }),
+      },
+      loading: false,
+      error: undefined,
+    } as ReturnType<typeof useGetProjectRequestById>)
+
+    render(<ProjectRequestDetail id='1' />)
+
+    expect(
+      screen.queryByRole('button', { name: /edit request/i })
+    ).not.toBeInTheDocument()
   })
 
   it('hides review actions from non-admins', () => {

@@ -23,6 +23,7 @@ import {
   useCreateProjectRequestOnBehalfMutation,
   useGetProjectRequestsQuery,
   useResendProjectRequestClaimEmailMutation,
+  useUpdateProjectRequestMutation,
 } from '@/graphql/generated/graphql'
 import { apolloClient } from '@/libs/ApolloClient'
 
@@ -116,6 +117,20 @@ export const APPROVE_PROJECT_REQUEST = gql`
   }
 `
 
+export const UPDATE_PROJECT_REQUEST = gql`
+  mutation UpdateProjectRequest($id: ID!, $input: CreateProjectRequestInput!) {
+    updateProjectRequest(id: $id, input: $input) {
+      id
+      description
+      budget
+      timeline
+      features
+      additionalInfo
+      updatedAt
+    }
+  }
+`
+
 export const UPDATE_PROJECT_REQUEST_STATUS = gql`
   mutation UpdateProjectRequestStatus($id: ID!, $status: String!) {
     updateProjectRequestStatus(id: $id, status: $status) {
@@ -145,6 +160,7 @@ export const useInferProjectDetails = () =>
   )
 export const useApproveProjectRequest = () =>
   useApproveProjectRequestMutation()
+export const useUpdateProjectRequest = () => useUpdateProjectRequestMutation()
 export const useUpdateProjectRequestStatus = () =>
   useMutation(UPDATE_PROJECT_REQUEST_STATUS)
 

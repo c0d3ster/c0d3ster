@@ -14,6 +14,8 @@ type ProjectRequestActionsProps = {
   budget?: number | null
   // Where the claim email went, while a request made on a client's behalf is unclaimed
   pendingClaimEmail?: string | null
+  // No client owns the request yet, so it can't become a project
+  unclaimed?: boolean
   updateStatusAction: (
     requestId: string,
     status: ProjectStatus,
@@ -31,6 +33,7 @@ export const ProjectRequestActions = ({
   status,
   budget,
   pendingClaimEmail,
+  unclaimed = false,
   updateStatusAction,
   approveAction,
 }: ProjectRequestActionsProps): React.ReactElement => {
@@ -113,9 +116,9 @@ export const ProjectRequestActions = ({
             <button
               type='button'
               onClick={() => setShowApprovalForm(true)}
-              disabled={isUpdating || Boolean(pendingClaimEmail)}
+              disabled={isUpdating || unclaimed}
               title={
-                pendingClaimEmail
+                unclaimed
                   ? 'The client needs to claim this request first'
                   : undefined
               }

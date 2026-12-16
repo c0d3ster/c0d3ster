@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 
 import type { ApproveProjectRequestInput } from '@/graphql/generated/graphql'
 
@@ -11,6 +12,7 @@ import {
   useUpdateProjectRequestStatus,
 } from '@/apiClients/projectRequestApiClient'
 import { useGetMe } from '@/apiClients/userApiClient'
+import { ProjectStatus } from '@/graphql/generated/graphql'
 import { Toast } from '@/libs/Toast'
 import { formatCardDate, generateSlug } from '@/utils'
 import { formatStatus, getStatusCardStyling } from '@/utils/Project'
@@ -18,6 +20,13 @@ import { isAdminRole } from '@/utils/RoleConstants'
 
 import { FeatureList } from './FeatureList'
 import { ProjectRequestActions } from './ProjectRequestActions'
+import { ProjectRequestEditForm } from './ProjectRequestEditForm'
+
+// After approval the project holds its own copy, so editing the request would change nothing
+const EDITABLE_STATUSES = new Set<string>([
+  ProjectStatus.Requested,
+  ProjectStatus.InReview,
+])
 
 type ProjectRequestDetailProps = {
   id: string
@@ -29,6 +38,7 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
   const { data: meData } = useGetMe()
   const [approveMutation] = useApproveProjectRequest()
   const [updateStatusMutation] = useUpdateProjectRequestStatus()
+  const [isEditing, setIsEditing] = useState(false)
 
   const handleUpdateStatus = async (
     requestId: string,
@@ -90,6 +100,8 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
 
   const request = data.projectRequest
   const status = request.status || 'unknown'
+  const isAdmin = isAdminRole(meData?.me?.role)
+  const canEdit = isAdmin && EDITABLE_STATUSES.has(status)
 
   return (
     <div className='mx-auto max-w-3xl'>
@@ -110,26 +122,43 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
         </span>
       </div>
 
-      {isAdminRole(meData?.me?.role) && (
-        <div className='mb-6'>
+      {isAdmin && (
+        <div className='mb-6 space-y-2'>
           <ProjectRequestActions
             requestId={request.id}
             status={request.status}
             budget={request.budget}
             pendingClaimEmail={request.user ? null : request.contactEmail}
+            unclaimed={!request.user}
             updateStatusAction={handleUpdateStatus}
             approveAction={handleApprove}
           />
+          {canEdit && !isEditing && (
+            <button
+              type='button'
+              onClick={() => setIsEditing(true)}
+              className='rounded border border-green-400/30 bg-green-400/10 px-4 py-2 font-mono text-sm text-green-400 transition-all duration-300 hover:bg-green-400 hover:text-black'
+            >
+              Edit Request
+            </button>
+          )}
         </div>
       )}
 
-      {!request.user && request.contactEmail && (
+      {!request.user && (
         <div className='mb-6 rounded-lg border border-purple-400/30 bg-purple-400/5 p-4 font-mono text-sm text-purple-300'>
-          Waiting for {request.contactEmail} to claim this request. It can be
-          approved once they do.
+          {request.contactEmail
+            ? `Waiting for ${request.contactEmail} to claim this request. It can be approved once they do.`
+            : 'No client has been sent this request yet. It can be approved once one claims it.'}
         </div>
       )}
 
+      {canEdit && isEditing ? (
+        <ProjectRequestEditForm
+          request={request}
+          onClose={() => setIsEditing(false)}
+        />
+      ) : (
       <div className='space-y-6'>
         {/* Meta */}
         <div className='grid grid-cols-2 gap-4 rounded-lg border border-green-400/20 bg-black/60 p-4'>
@@ -168,7 +197,7 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
           <h2 className='mb-2 font-mono text-sm font-bold text-green-300'>
             Description
           </h2>
-          <p className='font-mono text-sm text-green-300/80'>
+          <p className='font-mono text-sm whitespace-pre-line text-green-300/80'>
             {request.description}
           </p>
         </div>
@@ -189,7 +218,7 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
             <h2 className='mb-2 font-mono text-sm font-bold text-green-300'>
               Additional Info
             </h2>
-            <p className='font-mono text-sm text-green-300/80'>
+            <p className='font-mono text-sm whitespace-pre-line text-green-300/80'>
               {request.additionalInfo}
             </p>
           </div>
@@ -228,6 +257,7 @@ export const ProjectRequestDetail = ({ id }: ProjectRequestDetailProps) => {
           </div>
         )}
       </div>
+      )}
     </div>
   )
 }
