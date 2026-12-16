@@ -1,0 +1,4 @@
+UPDATE "projects" SET "features" = (SELECT coalesce(json_agg(f), '[]'::json) FROM json_array_elements_text("features") AS f WHERE f <> 'responsive_design') WHERE "features"::text LIKE '%"responsive_design"%';--> statement-breakpoint
+UPDATE "project_requests" SET "features" = (SELECT coalesce(json_agg(f), '[]'::json) FROM json_array_elements_text("features") AS f WHERE f <> 'responsive_design') WHERE "features"::text LIKE '%"responsive_design"%';--> statement-breakpoint
+UPDATE "leads" SET "detected_features" = (SELECT coalesce(json_agg(f), '[]'::json) FROM json_array_elements_text("detected_features") AS f WHERE f <> 'responsive_design') WHERE "detected_features"::text LIKE '%"responsive_design"%';--> statement-breakpoint
+UPDATE "invoice_line_items" SET "feature" = NULL WHERE "feature" = 'responsive_design';

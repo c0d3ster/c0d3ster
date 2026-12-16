@@ -72,8 +72,6 @@ const PROJECT_TYPE_DESCRIPTIONS: Record<ProjectType, string> = {
 const FEATURE_GUIDANCE: Partial<Record<ProjectFeature, string>> = {
   [ProjectFeature.CustomApi]:
     'Pick this whenever the deliverable is endpoints that other developers or systems call (always the case for project type "api"), and also when the project receives, exposes, or forwards data to other systems or services even if the request never says "API" (webhook receivers, integrations, data syncing, routing events between services). Do not pick it for the internal backend of a web app.',
-  [ProjectFeature.ResponsiveDesign]:
-    'Applies to websites and web apps only. Never pick it for a native mobile app or a backend-only service.',
   [ProjectFeature.SiteDesign]:
     'Pick this when the client needs the visual design of their pages or screens done. Do not pick it when they say the design is already finished (e.g. a completed Figma file).',
   [ProjectFeature.BrandIdentity]:

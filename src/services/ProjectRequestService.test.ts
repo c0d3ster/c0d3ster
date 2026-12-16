@@ -737,7 +737,7 @@ describe('ProjectRequestService', () => {
             ProjectFeature.Database,
             ProjectFeature.Auth,
             ProjectFeature.Email,
-            ProjectFeature.ResponsiveDesign,
+            ProjectFeature.SiteDesign,
           ],
         })
       )

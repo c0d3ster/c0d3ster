@@ -1,12 +1,12 @@
 import { ProjectFeature, ProjectType } from '@/graphql/schema/project'
 
 const PROJECT_TYPE_FEATURES: Record<ProjectType, ProjectFeature[]> = {
-  [ProjectType.Website]: [ProjectFeature.Email, ProjectFeature.ResponsiveDesign],
+  [ProjectType.Website]: [ProjectFeature.Email, ProjectFeature.SiteDesign],
   [ProjectType.WebApp]: [
     ProjectFeature.Database,
     ProjectFeature.Auth,
     ProjectFeature.Email,
-    ProjectFeature.ResponsiveDesign,
+    ProjectFeature.SiteDesign,
   ],
   [ProjectType.ECommerce]: [
     ProjectFeature.Database,
@@ -14,7 +14,7 @@ const PROJECT_TYPE_FEATURES: Record<ProjectType, ProjectFeature[]> = {
     ProjectFeature.Email,
     ProjectFeature.PaymentProcessing,
     ProjectFeature.EcommercePlatformIntegration,
-    ProjectFeature.ResponsiveDesign,
+    ProjectFeature.SiteDesign,
   ],
   [ProjectType.MobileApp]: [
     ProjectFeature.Database,

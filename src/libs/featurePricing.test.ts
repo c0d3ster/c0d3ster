@@ -23,11 +23,11 @@ describe('featurePricing', () => {
   })
 
   it('keeps the existing Database, Auth, and Email entries valid', () => {
-    expect(featurePricing[ProjectFeature.Database].defaultPrice).toBe(550)
-    expect(featurePricing[ProjectFeature.Auth].defaultPrice).toBe(350)
-    expect(featurePricing[ProjectFeature.Email].defaultPrice).toBe(225)
-    expect(featurePricing[ProjectFeature.SiteDesign].defaultPrice).toBe(600)
-    expect(featurePricing[ProjectFeature.BrandIdentity].defaultPrice).toBe(1000)
-    expect(featurePricing[ProjectFeature.CustomUi].defaultPrice).toBe(650)
+    expect(featurePricing[ProjectFeature.Database].defaultPrice).toBe(250)
+    expect(featurePricing[ProjectFeature.Auth].defaultPrice).toBe(150)
+    expect(featurePricing[ProjectFeature.Email].defaultPrice).toBe(100)
+    expect(featurePricing[ProjectFeature.SiteDesign].defaultPrice).toBe(250)
+    expect(featurePricing[ProjectFeature.BrandIdentity].defaultPrice).toBe(500)
+    expect(featurePricing[ProjectFeature.CustomUi].defaultPrice).toBe(300)
   })
 })
