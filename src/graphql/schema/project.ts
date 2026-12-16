@@ -43,7 +43,6 @@ export enum ProjectFeature {
   Database = 'database',
   Auth = 'auth',
   Email = 'email',
-  ResponsiveDesign = 'responsive_design',
   SiteDesign = 'site_design',
   BrandIdentity = 'brand_identity',
   CustomUi = 'custom_ui',

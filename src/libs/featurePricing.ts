@@ -10,91 +10,87 @@ export type FeaturePricing = {
 
 /**
  * Internal reference data for auto-populating invoice line items (InvoiceService, Phase 3).
- * Default prices are midpoints of the market-research ranges in docs/INVOICE_BILLING_EPIC.md,
- * rounded to the nearest $25. Never expose these to clients - only the admin-set per-invoice
+ * Default prices sit near the low end of the ranges in docs/INVOICE_BILLING_EPIC.md, since
+ * every build starts from a Modernizer-generated site rather than hand-written code. Never expose these to clients - only the admin-set per-invoice
  * price is client-facing. Label/description text lives in featureLabels.ts, which is safe to
  * share with client-facing code; only defaultPrice is admin-only.
  */
 export const featurePricing: Record<ProjectFeature, FeaturePricing> = {
   [ProjectFeature.Database]: {
     ...getFeatureLabel(ProjectFeature.Database),
-    defaultPrice: 550,
+    defaultPrice: 250,
   },
   [ProjectFeature.Auth]: {
     ...getFeatureLabel(ProjectFeature.Auth),
-    defaultPrice: 350,
+    defaultPrice: 150,
   },
   [ProjectFeature.Email]: {
     ...getFeatureLabel(ProjectFeature.Email),
-    defaultPrice: 225,
-  },
-  [ProjectFeature.ResponsiveDesign]: {
-    ...getFeatureLabel(ProjectFeature.ResponsiveDesign),
-    defaultPrice: 350,
+    defaultPrice: 100,
   },
   [ProjectFeature.SiteDesign]: {
     ...getFeatureLabel(ProjectFeature.SiteDesign),
-    defaultPrice: 600,
+    defaultPrice: 250,
   },
   [ProjectFeature.BrandIdentity]: {
     ...getFeatureLabel(ProjectFeature.BrandIdentity),
-    defaultPrice: 1000,
+    defaultPrice: 500,
   },
   [ProjectFeature.CustomUi]: {
     ...getFeatureLabel(ProjectFeature.CustomUi),
-    defaultPrice: 650,
+    defaultPrice: 300,
   },
   [ProjectFeature.PaymentProcessing]: {
     ...getFeatureLabel(ProjectFeature.PaymentProcessing),
-    defaultPrice: 550,
+    defaultPrice: 250,
   },
   [ProjectFeature.EcommercePlatformIntegration]: {
     ...getFeatureLabel(ProjectFeature.EcommercePlatformIntegration),
-    defaultPrice: 1900,
+    defaultPrice: 750,
   },
   [ProjectFeature.CmsIntegration]: {
     ...getFeatureLabel(ProjectFeature.CmsIntegration),
-    defaultPrice: 550,
+    defaultPrice: 250,
   },
   [ProjectFeature.ContentCreation]: {
     ...getFeatureLabel(ProjectFeature.ContentCreation),
-    defaultPrice: 950,
+    defaultPrice: 300,
   },
   [ProjectFeature.Seo]: {
     ...getFeatureLabel(ProjectFeature.Seo),
-    defaultPrice: 350,
+    defaultPrice: 150,
   },
   [ProjectFeature.Analytics]: {
     ...getFeatureLabel(ProjectFeature.Analytics),
-    defaultPrice: 225,
+    defaultPrice: 50,
   },
   [ProjectFeature.Deployment]: {
     ...getFeatureLabel(ProjectFeature.Deployment),
-    defaultPrice: 250,
+    defaultPrice: 50,
   },
   [ProjectFeature.DomainConfig]: {
     ...getFeatureLabel(ProjectFeature.DomainConfig),
-    defaultPrice: 150,
+    defaultPrice: 25,
   },
   [ProjectFeature.AdminDashboard]: {
     ...getFeatureLabel(ProjectFeature.AdminDashboard),
-    defaultPrice: 1000,
+    defaultPrice: 500,
   },
   [ProjectFeature.CustomApi]: {
     ...getFeatureLabel(ProjectFeature.CustomApi),
-    defaultPrice: 400,
+    defaultPrice: 200,
   },
   [ProjectFeature.FileUploads]: {
     ...getFeatureLabel(ProjectFeature.FileUploads),
-    defaultPrice: 350,
+    defaultPrice: 150,
   },
   [ProjectFeature.QaLaunchTesting]: {
     ...getFeatureLabel(ProjectFeature.QaLaunchTesting),
-    defaultPrice: 425,
+    defaultPrice: 75,
   },
   [ProjectFeature.MaintenanceRetainer]: {
     ...getFeatureLabel(ProjectFeature.MaintenanceRetainer),
-    defaultPrice: 275,
+    defaultPrice: 50,
   },
   [ProjectFeature.TechnicalAdvisory]: {
     ...getFeatureLabel(ProjectFeature.TechnicalAdvisory),
@@ -102,14 +98,14 @@ export const featurePricing: Record<ProjectFeature, FeaturePricing> = {
   },
   [ProjectFeature.OnlineBooking]: {
     ...getFeatureLabel(ProjectFeature.OnlineBooking),
-    defaultPrice: 500,
+    defaultPrice: 250,
   },
   [ProjectFeature.LiveChat]: {
     ...getFeatureLabel(ProjectFeature.LiveChat),
-    defaultPrice: 250,
+    defaultPrice: 100,
   },
   [ProjectFeature.Reviews]: {
     ...getFeatureLabel(ProjectFeature.Reviews),
-    defaultPrice: 350,
+    defaultPrice: 100,
   },
 }

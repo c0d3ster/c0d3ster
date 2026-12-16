@@ -42,40 +42,41 @@ c0d3ster is a freelance contractor platform with client portal, project manageme
 
 Invoice number, issue date, due date, client + contractor details, itemized line items (feature/service, qty, unit price, total), subtotal, discount (if any), taxes if applicable, total due, payment instructions.
 
-### Feature-Based Pricing (at ~$125/hr blended rate)
+### Feature-Based Pricing (generator-assisted builds)
 
 Rows below `Analytics setup` were added/revised after the taxonomy refinement that retired `ThirdPartyIntegrations` and `ProjectManagement`, split `Testing` into base-rate automated coverage plus a narrower billable QA feature, and renamed `Consultation` to `TechnicalAdvisory` — sourced from 2026 freelance/agency market rates rather than the original estimate pass.
 
-| Feature | Estimate |
-|---|---|
-| Database design & setup | $300–$800 |
-| Authentication system | $200–$500 |
-| Email integration | $150–$300 |
-| Admin dashboard | $500–$1,500 |
-| Payment processing (Stripe) | $300–$800 |
-| File upload system | $200–$500 |
-| Custom API endpoints | $200–$600 |
-| Deployment & CI/CD setup | $150–$350 |
-| Domain configuration | $100–$200 |
-| SEO setup | $200–$500 |
-| CMS integration | $300–$800 |
-| Mobile-responsive design | $200–$500 |
-| Analytics setup | $150–$300 |
-| Design: site (layouts, type, color from existing brand) | $400–$800 |
-| Design: brand identity (logo, palette, type for clients with no brand) | $500–$1,500 |
-| Design: custom UI & motion (bespoke components, illustration, animation) | $300–$1,000 |
-| E-commerce platform integration | $800–$3,000 |
-| Content writing & population | $400–$1,500 |
-| QA & launch testing (manual/cross-browser/UAT only) | $250–$600 |
-| Ongoing maintenance & support (monthly retainer) | $150–$400/mo |
-| Technical advisory (flat planning session) | $300–$600 |
-| Online booking (third-party scheduler setup and embed) | $250–$750 |
-| Live chat (widget install, hours, auto-replies, routing) | $125–$375 |
-| Reviews & testimonials (widget or Google Places section) | $200–$500 |
+| Feature | Estimate | Default |
+|---|---|---|
+| Database design & setup | $150–$500 | $250 |
+| Authentication system | $100–$300 | $150 |
+| Email integration | $50–$200 | $100 |
+| Admin dashboard | $250–$1,000 | $500 |
+| Payment processing (Stripe) | $150–$500 | $250 |
+| File upload system | $100–$300 | $150 |
+| Custom API endpoints | $100–$400 | $200 |
+| Deployment & CI/CD setup | $25–$150 | $50 |
+| Domain configuration | $25–$100 | $25 |
+| SEO setup | $100–$300 | $150 |
+| CMS integration | $150–$500 | $250 |
+| Analytics setup | $25–$150 | $50 |
+| Design: site (layouts, type, color from existing brand, mobile-responsive included) | $150–$600 | $250 |
+| Design: brand identity (logo, palette, type for clients with no brand) | $300–$1,000 | $500 |
+| Design: custom UI & motion (bespoke components, illustration, animation) | $150–$600 | $300 |
+| E-commerce platform integration | $400–$1,500 | $750 |
+| Content & photography (copy, on-site photos, population) | $150–$600 | $300 |
+| QA & launch testing (manual/cross-browser/UAT only) | $50–$300 | $75 |
+| Ongoing maintenance & support (monthly retainer) | $50–$250/mo | $50/mo |
+| Technical advisory (flat planning session) | $300–$600 | $450 |
+| Online booking (third-party scheduler setup and embed) | $150–$500 | $250 |
+| Live chat (widget install, hours, auto-replies, routing) | $50–$200 | $100 |
+| Reviews & testimonials (widget or Google Places section) | $50–$250 | $100 |
 
-The three `Design:` rows replace the original single "Custom UI/UX design & branding" row ($800–$3,000), whose midpoint overquoted rebuilds for clients that already have a brand. A rebuild uses site design only; a full brand-new build stacks all three. Existing `custom_design` values were migrated to `site_design` (migration `0025`).
+**2026-12 generator repricing:** every build now starts from a Modernizer-generated site (design, copy and responsive layout in minutes for well under $1 of model spend), so the original hand-build ranges overquoted badly. Ranges were lowered across the board and defaults now sit near the low end instead of the midpoint: what's billed is the remaining human work (owner review and revisions, integrations, launch), plus on-site photography under content. Technical advisory is unchanged since it's consulting time, not build time. `Mobile-responsive design` was removed as a billable feature: a properly designed site is responsive by default, so it's part of site design (migration `0034` strips it from stored features and turns any invoice line items using it into custom items). Reference quote: a 3-page restaurant site (Fuego Tacos & Mezcal) comes to $600 at launch and $1,250 with content/photography, booking and live reviews.
 
-The last three rows were added for the Modernizer's lead pitches. Public pricing data for these jobs is thin (mostly vendor pages, e.g. a Square Appointments embed quoted at $200 and a Vagaro widget install at $250), so each range is an hours estimate at the blended rate: booking 2–6 hrs, live chat 1–3 hrs, reviews 1.5–4 hrs. Revisit once real invoices exist.
+The three `Design:` rows (2026-12: see the generator repricing note above for current numbers) replace the original single "Custom UI/UX design & branding" row ($800–$3,000), whose midpoint overquoted rebuilds for clients that already have a brand. A rebuild uses site design only; a full brand-new build stacks all three. Existing `custom_design` values were migrated to `site_design` (migration `0025`).
+
+The last three rows were added for the Modernizer's lead pitches. Public pricing data for these jobs is thin (mostly vendor pages, e.g. a Square Appointments embed quoted at $200 and a Vagaro widget install at $250), so each range started as an hours estimate at the blended rate (booking 2–6 hrs, live chat 1–3 hrs, reviews 1.5–4 hrs) before the generator repricing lowered them. Revisit once real invoices exist.
 
 ---
 

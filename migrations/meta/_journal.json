@@ -239,6 +239,13 @@
       "when": 1797221438724,
       "tag": "0033_add_lead_conversion",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797270562044,
+      "tag": "0034_remove_responsive_design_feature",
+      "breakpoints": true
     }
   ]
 }

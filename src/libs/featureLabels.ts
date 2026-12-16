@@ -23,14 +23,10 @@ const featureLabels: Record<string, FeatureLabel> = {
     label: 'Email Integration',
     description: 'Transactional email delivery setup',
   },
-  responsive_design: {
-    label: 'Mobile-Responsive Design',
-    description: 'Layouts optimized for mobile and tablet devices',
-  },
   site_design: {
     label: 'Design: Site',
     description:
-      "Page or screen layouts, typography, and color system built from the client's existing logo and brand colors",
+      "Page or screen layouts, typography, and color system built from the client's existing logo and brand colors, mobile-responsive by default",
   },
   brand_identity: {
     label: 'Design: Brand Identity',
@@ -56,9 +52,9 @@ const featureLabels: Record<string, FeatureLabel> = {
     description: 'Content management system setup and integration',
   },
   content_creation: {
-    label: 'Content Writing & Population',
+    label: 'Content & Photography',
     description:
-      'Copywriting and content population for site pages, distinct from CMS setup itself',
+      'Copywriting, on-site photography, and content population for site pages, distinct from CMS setup itself',
   },
   seo: {
     label: 'SEO Setup',
