@@ -351,6 +351,27 @@ describe('ProjectRequestCard', () => {
     expect(screen.getByText('Approve & Create Project')).toBeDisabled()
   })
 
+  it('disables approval for a request with no owner and no contact email', () => {
+    render(
+      <ProjectRequestCard
+        request={createMockFullProjectRequest({
+          status: ProjectStatus.InReview,
+          user: null,
+          contactEmail: null,
+        })}
+        updateStatusAction={mockUpdateStatusAction}
+        approveAction={mockApproveAction}
+      />
+    )
+
+    expect(
+      screen.getByRole('button', { name: /approve & create project/i })
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: /resend claim email/i })
+    ).not.toBeInTheDocument()
+  })
+
   it('handles missing budget gracefully', () => {
     const requestWithoutBudget = { ...mockProjectRequest, budget: null }
 

@@ -350,29 +350,15 @@ const toRequestDescription = (lead: LeadRecord): string => {
     .join('\n\n')
 }
 
-const formatSignals = (lead: LeadRecord): string | null => {
-  const entries = Object.entries(lead.signals ?? {}).filter(
-    ([, value]) => value != null
-  )
-  if (entries.length === 0) return null
-  return `Signals: ${entries.map(([key, value]) => `${key} ${value}`).join(', ')}`
-}
-
+// The client reads this after claiming, so it only holds facts about their business. The score, kind
+// and signals stay on the lead.
 const toAdditionalInfo = (lead: LeadRecord): string => {
   const content = lead.siteContent
   const colors = content?.brandColors
-  const scoreLine =
-    lead.score == null
-      ? null
-      : `Score: ${lead.score}${lead.previousScore == null ? '' : ` (was ${lead.previousScore})`}${lead.pitch ? ', pitch' : ''}`
   return [
-    'From lead discovery',
-    scoreLine,
-    `Kind: ${lead.kind}`,
     lead.rating == null
       ? null
       : `Rating: ${lead.rating} (${lead.reviewCount} reviews)`,
-    formatSignals(lead),
     content?.hours && `Hours: ${content.hours}`,
     (content?.footer?.phone ?? lead.phone) &&
       `Phone: ${content?.footer?.phone ?? lead.phone}`,

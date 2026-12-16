@@ -94,7 +94,7 @@ export const ProjectRequestCard = ({
         <h4 className='mb-2 font-mono text-sm font-bold text-green-300'>
           Description:
         </h4>
-        <p className='text-sm wrap-break-word text-green-300/80'>
+        <p className='text-sm wrap-break-word whitespace-pre-line text-green-300/80'>
           {request.description}
         </p>
       </div>
@@ -125,7 +125,7 @@ export const ProjectRequestCard = ({
           <h4 className='mb-2 font-mono text-sm font-bold text-green-300'>
             Additional Info:
           </h4>
-          <p className='text-sm wrap-break-word text-green-300/80'>
+          <p className='text-sm wrap-break-word whitespace-pre-line text-green-300/80'>
             {request.additionalInfo}
           </p>
         </div>
@@ -136,6 +136,7 @@ export const ProjectRequestCard = ({
         status={request.status}
         budget={request.budget}
         pendingClaimEmail={request.user ? null : request.contactEmail}
+        unclaimed={!request.user}
         updateStatusAction={updateStatusAction}
         approveAction={approveAction}
       />

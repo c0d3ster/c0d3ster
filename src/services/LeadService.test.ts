@@ -886,11 +886,7 @@ describe('LeadService.convertLeadToProjectRequest', () => {
         'Website for Alpha Plumbing, a plumber in Virginia Beach, VA. Current site: https://alpha.example.com',
       ].join('\n\n'),
       additionalInfo: [
-        'From lead discovery',
-        'Score: 32.4 (was 40), pitch',
-        'Kind: scored',
         'Rating: 4.6 (42 reviews)',
-        'Signals: visual 20, seo 40',
         'Hours: Mo-Fr 08:00-17:00',
         'Phone: (757) 555-0199',
         'Address: 9 Pipe Rd, Virginia Beach, VA',
@@ -902,6 +898,14 @@ describe('LeadService.convertLeadToProjectRequest', () => {
     expect(updateSet).toHaveBeenCalledWith({ projectRequestId: REQUEST_ID })
     expect(result.lead.projectRequestId).toBe(REQUEST_ID)
     expect(result.failedImageUrls).toEqual([])
+  })
+
+  it('keeps the score, kind and signals off the request the client will read', async () => {
+    await convert()
+
+    expect(insertedValues().additionalInfo).not.toMatch(
+      /lead discovery|score|pitch|kind|signals/i
+    )
   })
 
   it('falls back to the template and the lead itself without site content', async () => {

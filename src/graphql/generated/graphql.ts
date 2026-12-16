@@ -1379,6 +1379,14 @@ export type ApproveProjectRequestMutationVariables = Exact<{
 
 export type ApproveProjectRequestMutation = { readonly __typename?: 'Mutation', readonly approveProjectRequest: string };
 
+export type UpdateProjectRequestMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  input: CreateProjectRequestInput;
+}>;
+
+
+export type UpdateProjectRequestMutation = { readonly __typename?: 'Mutation', readonly updateProjectRequest: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly description: string, readonly budget?: number | null, readonly timeline?: string | null, readonly features?: ReadonlyArray<ProjectFeature> | null, readonly additionalInfo?: string | null, readonly updatedAt: string } };
+
 export type UpdateProjectRequestStatusMutationVariables = Exact<{
   id: Scalars['ID']['input'];
   status: Scalars['String']['input'];
@@ -3316,6 +3324,43 @@ export function useApproveProjectRequestMutation(baseOptions?: ApolloReactHooks.
         return ApolloReactHooks.useMutation<ApproveProjectRequestMutation, ApproveProjectRequestMutationVariables>(ApproveProjectRequestDocument, options);
       }
 export type ApproveProjectRequestMutationHookResult = ReturnType<typeof useApproveProjectRequestMutation>;
+export const UpdateProjectRequestDocument = gql`
+    mutation UpdateProjectRequest($id: ID!, $input: CreateProjectRequestInput!) {
+  updateProjectRequest(id: $id, input: $input) {
+    id
+    description
+    budget
+    timeline
+    features
+    additionalInfo
+    updatedAt
+  }
+}
+    `;
+
+/**
+ * __useUpdateProjectRequestMutation__
+ *
+ * To run a mutation, you first call `useUpdateProjectRequestMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useUpdateProjectRequestMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [updateProjectRequestMutation, { data, loading, error }] = useUpdateProjectRequestMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useUpdateProjectRequestMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<UpdateProjectRequestMutation, UpdateProjectRequestMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<UpdateProjectRequestMutation, UpdateProjectRequestMutationVariables>(UpdateProjectRequestDocument, options);
+      }
+export type UpdateProjectRequestMutationHookResult = ReturnType<typeof useUpdateProjectRequestMutation>;
 export const UpdateProjectRequestStatusDocument = gql`
     mutation UpdateProjectRequestStatus($id: ID!, $status: String!) {
   updateProjectRequestStatus(id: $id, status: $status) {
