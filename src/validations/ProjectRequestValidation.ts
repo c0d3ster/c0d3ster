@@ -176,6 +176,14 @@ export const projectFeatureGroups: { label: string; features: ProjectFeature[] }
     ],
   },
   {
+    label: 'Customer Engagement',
+    features: [
+      ProjectFeature.OnlineBooking,
+      ProjectFeature.LiveChat,
+      ProjectFeature.Reviews,
+    ],
+  },
+  {
     label: 'Infrastructure',
     features: [
       ProjectFeature.Deployment,
