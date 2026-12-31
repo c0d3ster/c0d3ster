@@ -33,19 +33,24 @@ const subscription = {
 describe('SubscriptionService.syncFromStripe', () => {
   const service = new SubscriptionService()
   const retrieve = vi.fn()
+  const cancel = vi.fn()
   const values = vi.fn()
+  const mockRows = (rows: Record<string, unknown>[]): void => {
+    vi.mocked(db.select).mockReturnValue({
+      from: () => ({ where: async () => rows }),
+    } as never)
+  }
 
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getStripe).mockReturnValue({
-      subscriptions: { retrieve },
+      subscriptions: { retrieve, cancel },
     } as never)
     retrieve.mockResolvedValue(subscription)
     values.mockReturnValue({ onConflictDoUpdate: vi.fn() })
     vi.mocked(db.insert).mockReturnValue({ values } as never)
-    vi.mocked(db.query.projectSubscriptions.findFirst).mockResolvedValue(
-      undefined
-    )
+    vi.mocked(db.transaction).mockImplementation(async (cb) => cb(db as never))
+    mockRows([])
   })
 
   it('stores the plan against its project', async () => {
@@ -80,13 +85,51 @@ describe('SubscriptionService.syncFromStripe', () => {
     expect(values).not.toHaveBeenCalled()
   })
 
-  it('reports a project that is being billed twice', async () => {
-    vi.mocked(db.query.projectSubscriptions.findFirst).mockResolvedValue({
-      stripeSubscriptionId: 'sub_other',
-    } as never)
+  it('cancels a second plan on a project instead of billing it twice', async () => {
+    mockRows([{ stripeSubscriptionId: 'sub_other', status: 'active' }])
+    cancel.mockResolvedValue({ ...subscription, status: 'canceled' })
 
     await service.syncFromStripe('sub_1')
 
+    expect(cancel).toHaveBeenCalledWith('sub_1')
     expect(logger.error).toHaveBeenCalled()
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'canceled' })
+    )
+  })
+
+  it('keeps the original plan when a duplicate is also on record', async () => {
+    mockRows([
+      { stripeSubscriptionId: 'sub_1', status: 'active' },
+      { stripeSubscriptionId: 'sub_other', status: 'active' },
+    ])
+
+    await service.syncFromStripe('sub_1')
+
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('stores the state read inside the lock, not the earlier one', async () => {
+    retrieve
+      .mockResolvedValueOnce(subscription)
+      .mockResolvedValueOnce({ ...subscription, status: 'canceled' })
+
+    await service.syncFromStripe('sub_1')
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'canceled' })
+    )
+  })
+
+  it('cancelNow leaves a plan that already ended alone', async () => {
+    retrieve.mockResolvedValue({ ...subscription, status: 'canceled' })
+    await service.cancelNow('sub_1')
+
+    expect(cancel).not.toHaveBeenCalled()
+
+    retrieve.mockResolvedValue(subscription)
+    await service.cancelNow('sub_1')
+
+    expect(cancel).toHaveBeenCalledWith('sub_1')
   })
 })

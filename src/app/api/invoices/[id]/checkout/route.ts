@@ -16,6 +16,7 @@ import {
   isCheckoutMode,
 } from '@/libs/invoiceCheckout'
 import { logger } from '@/libs/Logger'
+import { expireOpenCheckouts } from '@/libs/openCheckouts'
 import { getScheduledPlanStart } from '@/libs/sitePlans'
 import { getStripe } from '@/libs/Stripe'
 import { getPlanProductId } from '@/libs/stripeProducts'
@@ -31,6 +32,9 @@ const PAYABLE_STATUSES: InvoiceStatus[] = [
   InvoiceStatus.Viewed,
   InvoiceStatus.PartiallyPaid,
 ]
+
+// Stripe's limit on one-time prices in a subscription checkout (payment mode allows 100)
+const MAX_ONE_TIME_ITEMS_WITH_PLAN = 20
 
 const errorResponse = (error: string, status: number): NextResponse =>
   NextResponse.json({ error }, { status })
@@ -73,9 +77,19 @@ export const POST = async (
 
     const amountCents = calculateCheckoutCents(invoice, mode)
     // The deposit never starts the plan, the balance does. A waived build has nothing else to pay.
-    const plan = mode === 'balance' ? invoice.plan : null
+    const invoicePlan = mode === 'balance' ? invoice.plan : null
+    const hasLivePlan =
+      invoicePlan !== null &&
+      Boolean(await findLiveSubscription(invoice.projectId))
+    // Another invoice already started the plan, so only the build is left to pay here
+    const plan = hasLivePlan ? null : invoicePlan
     if (amountCents <= 0 && !plan) {
-      return errorResponse('Nothing left to pay on this invoice', 400)
+      return errorResponse(
+        hasLivePlan
+          ? 'This project already has an active plan'
+          : 'Nothing left to pay on this invoice',
+        400
+      )
     }
 
     const lineItems = buildCheckoutLineItems(
@@ -87,25 +101,33 @@ export const POST = async (
     const baseUrl = Env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin
     const invoiceUrl = `${baseUrl}/dashboard/invoices/${invoice.id}`
 
-    if (plan && (await findLiveSubscription(invoice.projectId))) {
-      return errorResponse('This project already has an active plan', 400)
-    }
-
-    const oneTimeItems = lineItems.map(({ name, unitAmountCents }) => ({
-        quantity: 1,
-        price_data: {
-          currency: 'usd',
-          unit_amount: unitAmountCents,
-          product_data: { name },
-        },
-      })
-    )
+    const chargedItems =
+      plan && lineItems.length > MAX_ONE_TIME_ITEMS_WITH_PLAN
+        ? [
+            {
+              name: `Invoice ${invoice.invoiceNumber} balance`,
+              unitAmountCents: amountCents,
+            },
+          ]
+        : lineItems
+    const oneTimeItems = chargedItems.map(({ name, unitAmountCents }) => ({
+      quantity: 1,
+      price_data: {
+        currency: 'usd',
+        unit_amount: unitAmountCents,
+        product_data: { name },
+      },
+    }))
     const shared = {
       customer_email: user.email,
       success_url: `${invoiceUrl}?payment=success`,
       cancel_url: `${invoiceUrl}?payment=cancelled`,
     }
-    const metadata = { invoiceId: invoice.id, mode }
+    const metadata = {
+      invoiceId: invoice.id,
+      projectId: invoice.projectId,
+      mode,
+    }
     const scheduledStart = getScheduledPlanStart(invoice.planStartDate)
     const sessionParams: Stripe.Checkout.SessionCreateParams = plan
       ? {
@@ -146,6 +168,15 @@ export const POST = async (
           payment_intent_data: { metadata },
         }
 
+    // Only the newest checkout may be paid. Two open ones could charge the invoice, or start
+    // the project's plan, twice.
+    await expireOpenCheckouts(
+      (open) =>
+        open.metadata?.invoiceId === invoice.id ||
+        (plan !== null &&
+          open.mode === 'subscription' &&
+          open.metadata?.projectId === invoice.projectId)
+    )
     const session = await getStripe().checkout.sessions.create(sessionParams)
 
     if (!session.url) {

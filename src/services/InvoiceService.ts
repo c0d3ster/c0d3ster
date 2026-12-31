@@ -18,7 +18,8 @@ import {
 import { db } from '@/libs/DB'
 import { featurePricing } from '@/libs/featurePricing'
 import { logger } from '@/libs/Logger'
-import { getSitePlan } from '@/libs/sitePlans'
+import { expireOpenCheckouts } from '@/libs/openCheckouts'
+import { getSitePlan, isPlanStartTooFar } from '@/libs/sitePlans'
 import { schemas } from '@/models'
 import { getBaseUrl } from '@/utils/Env'
 
@@ -241,13 +242,16 @@ const NO_PLAN: InvoicePlan = {
 }
 
 const assertPlan = async (
-  { plan, planMonthlyPrice }: InvoicePlan,
+  { plan, planMonthlyPrice, planStartDate }: InvoicePlan,
   depositPercent: number | null | undefined,
   projectId: string
 ): Promise<void> => {
   if (!plan) return
   if (!planMonthlyPrice || planMonthlyPrice < 1) {
     throw badInput('The monthly plan price must be at least $1')
+  }
+  if (isPlanStartTooFar(planStartDate)) {
+    throw badInput('The monthly plan must start within two years')
   }
   // The balance checkout is what starts the plan, so there has to be one
   if (depositPercent === 100) {
@@ -393,6 +397,17 @@ export class InvoiceService {
       .update(schemas.invoices)
       .set({ status: InvoiceStatus.Cancelled })
       .where(eq(schemas.invoices.id, id))
+    if (existing.status !== InvoiceStatus.Draft) {
+      try {
+        await expireOpenCheckouts(({ metadata }) => metadata?.invoiceId === id)
+      } catch (error) {
+        // The webhook also refuses payments on cancelled invoices, so the cancel still stands
+        logger.error('Could not expire checkouts of a cancelled invoice', {
+          invoiceId: id,
+          error,
+        })
+      }
+    }
     return this.requireInvoice(id)
   }
 
@@ -654,6 +669,8 @@ export class InvoiceService {
         extensions: { code: 'INVALID_STATE' },
       })
     }
+    // Another invoice may have started a plan since this one was drafted
+    await assertPlan(existing, existing.depositPercent, existing.projectId)
 
     const [client, project] = await Promise.all([
       db.query.users.findFirst({

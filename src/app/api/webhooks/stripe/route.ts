@@ -52,15 +52,27 @@ const handleCheckoutCompleted = async (
     return
   }
 
-  if (session.subscription) {
-    await subscriptionService.syncFromStripe(toId(session.subscription))
-  }
+  const subscriptionId = session.subscription && toId(session.subscription)
+  const result = await invoiceService
+    .recordPayment({
+      invoiceId,
+      amount: getInvoiceCents(session) / 100,
+      checkoutSessionId: session.id,
+    })
+    .catch(async (error: unknown) => {
+      // The invoice can't take this payment (e.g. it was cancelled), so its plan must not renew
+      if (subscriptionId && isUnrecoverable(error)) {
+        await subscriptionService.cancelNow(subscriptionId)
+        logger.error('Plan cancelled for an unpayable invoice, refund needed', {
+          invoiceId,
+          sessionId: session.id,
+          subscriptionId,
+        })
+      }
+      throw error
+    })
+  if (subscriptionId) await subscriptionService.syncFromStripe(subscriptionId)
 
-  const result = await invoiceService.recordPayment({
-    invoiceId,
-    amount: getInvoiceCents(session) / 100,
-    checkoutSessionId: session.id,
-  })
   logger.info('Stripe payment processed', {
     invoiceId,
     sessionId: session.id,

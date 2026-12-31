@@ -17,7 +17,7 @@ import {
   InvoiceStatus,
   SitePlan,
 } from '@/graphql/generated/graphql'
-import { getSitePlan } from '@/libs/sitePlans'
+import { getSitePlan, isPlanStartTooFar } from '@/libs/sitePlans'
 import { Toast } from '@/libs/Toast'
 import {
   calculatePreviewTotals,
@@ -183,6 +183,9 @@ export const CreateInvoiceForm = ({
     }
     if (plan && planMonthlyPrice < 1) {
       return 'The monthly plan price must be at least $1'
+    }
+    if (plan && isPlanStartTooFar(planStartDate)) {
+      return 'The monthly plan must start within two years'
     }
     if (plan && depositPercent === 100) {
       return 'An invoice with a monthly plan cannot take a 100% deposit'
