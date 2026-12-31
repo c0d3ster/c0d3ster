@@ -9,6 +9,7 @@ import {
   projects,
   statusUpdates,
 } from './projects'
+import { projectSubscriptions } from './subscriptions'
 import { users } from './users'
 
 export * from './domains'
@@ -19,6 +20,7 @@ export * from './files'
 export * from './invoices'
 export * from './leads'
 export * from './projects'
+export * from './subscriptions'
 // Export all tables
 export * from './users'
 
@@ -32,6 +34,7 @@ export const schemas = {
   projectCollaborators,
   invoices,
   invoiceLineItems,
+  projectSubscriptions,
   discoveryRuns,
   leads,
   leadActivity,

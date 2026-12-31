@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { InvoiceResolver } from '@/graphql/resolvers/invoice'
 import { InvoiceStatus, UserRole } from '@/graphql/schema'
@@ -39,6 +39,7 @@ const createMockInvoice = (overrides = {}) => ({
 describe('InvoiceResolver', () => {
   let resolver: InvoiceResolver
   let invoiceService: ReturnType<typeof createMockInvoiceService>
+  const subscriptionService = { getInvoiceSubscription: vi.fn() }
   let userService: ReturnType<typeof createMockUserService>
 
   beforeEach(() => {
@@ -46,7 +47,8 @@ describe('InvoiceResolver', () => {
     userService = createMockUserService()
     resolver = new InvoiceResolver(
       invoiceService as never,
-      userService as never
+      userService as never,
+      subscriptionService as never
     )
   })
 

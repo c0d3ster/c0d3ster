@@ -11,6 +11,8 @@ type PayInvoiceButtonProps = {
   invoiceId: string
   mode: PayMode
   amount: number
+  // Replaces the default PAY DEPOSIT / PAY BALANCE wording
+  label?: string
 }
 
 type CheckoutResponse = {
@@ -27,6 +29,7 @@ export const PayInvoiceButton = ({
   invoiceId,
   mode,
   amount,
+  label = LABELS[mode],
 }: PayInvoiceButtonProps): React.ReactElement => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +58,7 @@ export const PayInvoiceButton = ({
   return (
     <div>
       <Button onClick={handlePay} disabled={loading}>
-        {loading ? 'REDIRECTING...' : `${LABELS[mode]} ${formatCurrency(amount)}`}
+        {loading ? 'REDIRECTING...' : `${label} ${formatCurrency(amount)}`}
       </Button>
       {error && <p className='mt-2 font-mono text-xs text-red-400'>{error}</p>}
     </div>

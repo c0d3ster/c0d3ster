@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 
 import type { NextRequest } from 'next/server'
+import type Stripe from 'stripe'
 
 import { auth } from '@clerk/nextjs/server'
 import { eq } from 'drizzle-orm'
@@ -15,10 +16,13 @@ import {
   isCheckoutMode,
 } from '@/libs/invoiceCheckout'
 import { logger } from '@/libs/Logger'
+import { getScheduledPlanStart } from '@/libs/sitePlans'
 import { getStripe } from '@/libs/Stripe'
+import { getPlanProductId } from '@/libs/stripeProducts'
 import { users } from '@/models'
 import { invoiceService } from '@/services'
 import { deriveInvoiceAmounts } from '@/services/InvoiceService'
+import { findLiveSubscription } from '@/services/SubscriptionService'
 
 type RouteContext = { params: Promise<{ id: string }> }
 
@@ -68,7 +72,9 @@ export const POST = async (
     }
 
     const amountCents = calculateCheckoutCents(invoice, mode)
-    if (amountCents <= 0) {
+    // The deposit never starts the plan, the balance does. A waived build has nothing else to pay.
+    const plan = mode === 'balance' ? invoice.plan : null
+    if (amountCents <= 0 && !plan) {
       return errorResponse('Nothing left to pay on this invoice', 400)
     }
 
@@ -81,22 +87,66 @@ export const POST = async (
     const baseUrl = Env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin
     const invoiceUrl = `${baseUrl}/dashboard/invoices/${invoice.id}`
 
-    const session = await getStripe().checkout.sessions.create({
-      mode: 'payment',
-      customer_email: user.email,
-      line_items: lineItems.map(({ name, unitAmountCents }) => ({
+    if (plan && (await findLiveSubscription(invoice.projectId))) {
+      return errorResponse('This project already has an active plan', 400)
+    }
+
+    const oneTimeItems = lineItems.map(({ name, unitAmountCents }) => ({
         quantity: 1,
         price_data: {
           currency: 'usd',
           unit_amount: unitAmountCents,
           product_data: { name },
         },
-      })),
+      })
+    )
+    const shared = {
+      customer_email: user.email,
       success_url: `${invoiceUrl}?payment=success`,
       cancel_url: `${invoiceUrl}?payment=cancelled`,
-      metadata: { invoiceId: invoice.id, mode },
-      payment_intent_data: { metadata: { invoiceId: invoice.id, mode } },
-    })
+    }
+    const metadata = { invoiceId: invoice.id, mode }
+    const scheduledStart = getScheduledPlanStart(invoice.planStartDate)
+    const sessionParams: Stripe.Checkout.SessionCreateParams = plan
+      ? {
+          ...shared,
+          mode: 'subscription',
+          // Stripe puts the one-time items on the first charge only
+          line_items: [
+            ...oneTimeItems,
+            {
+              quantity: 1,
+              price_data: {
+                currency: 'usd',
+                product: getPlanProductId(plan, Env.STRIPE_SECRET_KEY),
+                unit_amount: Math.round((invoice.planMonthlyPrice ?? 0) * 100),
+                recurring: { interval: 'month' },
+              },
+            },
+          ],
+          // amount_total will include the first month, so record what belongs to the invoice
+          metadata: { ...metadata, invoiceAmountCents: String(amountCents) },
+          subscription_data: {
+            metadata: {
+              invoiceId: invoice.id,
+              projectId: invoice.projectId,
+              clientId: invoice.clientId,
+              plan,
+            },
+            ...(scheduledStart && {
+              trial_end: Math.floor(scheduledStart.getTime() / 1000),
+            }),
+          },
+        }
+      : {
+          ...shared,
+          mode: 'payment',
+          line_items: oneTimeItems,
+          metadata,
+          payment_intent_data: { metadata },
+        }
+
+    const session = await getStripe().checkout.sessions.create(sessionParams)
 
     if (!session.url) {
       logger.error('Stripe checkout session has no url', {

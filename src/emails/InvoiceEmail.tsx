@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { WEBSITE_URL } from '@/constants'
+import { getScheduledPlanStart, getSitePlan } from '@/libs/sitePlans'
 
 export type InvoiceEmailLineItem = {
   description: string
@@ -22,6 +23,9 @@ export type InvoiceEmailProps = {
   depositAmount?: number | null
   depositDueDate?: Date | null
   balanceDueDate?: Date | null
+  plan?: string | null
+  planMonthlyPrice?: number | null
+  planStartDate?: Date | null
   notes?: string | null
   paymentInstructions?: string | null
   invoiceUrl: string
@@ -38,6 +42,13 @@ const formatDate = (date: Date): string =>
     timeZone: 'UTC',
   })
 
+const describePlanStart = (startDate?: Date | null): string => {
+  const scheduled = getScheduledPlanStart(startDate)
+  return scheduled
+    ? `Billing starts ${formatDate(scheduled)} and renews every month until cancelled.`
+    : 'The first month is charged with your balance, then it renews every month until cancelled.'
+}
+
 const cell = { padding: '8px', borderBottom: '1px solid #e5e5e5' }
 
 export const InvoiceEmail = ({
@@ -53,6 +64,9 @@ export const InvoiceEmail = ({
   depositAmount,
   depositDueDate,
   balanceDueDate,
+  plan,
+  planMonthlyPrice,
+  planStartDate,
   notes,
   paymentInstructions,
   invoiceUrl,
@@ -123,6 +137,25 @@ export const InvoiceEmail = ({
       </p>
     ) : null}
     {balanceDueDate ? <p>Balance due by {formatDate(balanceDueDate)}</p> : null}
+
+    {plan && planMonthlyPrice ? (
+      <div
+        style={{
+          margin: '16px 0',
+          padding: '15px',
+          border: '1px solid #16a34a',
+          borderRadius: '5px',
+        }}
+      >
+        <p style={{ marginTop: 0 }}>
+          <strong>
+            {getSitePlan(plan).label}: {formatMoney(planMonthlyPrice)} / month
+          </strong>
+        </p>
+        <p>{getSitePlan(plan).description}</p>
+        <p style={{ marginBottom: 0 }}>{describePlanStart(planStartDate)}</p>
+      </div>
+    ) : null}
 
     <p style={{ textAlign: 'center', margin: '30px 0' }}>
       <a

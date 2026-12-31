@@ -9,13 +9,26 @@ import { NextResponse } from 'next/server'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { getStripe } from '@/libs/Stripe'
-import { invoiceService } from '@/services'
+import { invoiceService, subscriptionService } from '@/services'
 
 // Retrying can't fix a missing invoice or one that is already paid/cancelled
 const isUnrecoverable = (error: unknown): boolean =>
   error instanceof GraphQLError &&
   (error.extensions.code === 'NOT_FOUND' ||
     error.extensions.code === 'INVALID_STATUS')
+
+const toId = (value: string | { id: string }): string =>
+  typeof value === 'string' ? value : value.id
+
+// A plan checkout also charges the first month, which is not a payment toward the invoice
+const getInvoiceCents = (session: Stripe.Checkout.Session): number => {
+  if (session.mode !== 'subscription') return session.amount_total ?? 0
+  const cents = Number(session.metadata?.invoiceAmountCents)
+  if (!Number.isInteger(cents) || cents < 0) {
+    throw new Error(`Session ${session.id} has no valid invoiceAmountCents`)
+  }
+  return cents
+}
 
 const handleCheckoutCompleted = async (
   session: Stripe.Checkout.Session
@@ -27,7 +40,11 @@ const handleCheckoutCompleted = async (
     })
     return
   }
-  if (session.payment_status !== 'paid') {
+  // A waived build whose plan starts later has nothing to pay at checkout
+  const nothingDue =
+    session.mode === 'subscription' &&
+    session.payment_status === 'no_payment_required'
+  if (session.payment_status !== 'paid' && !nothingDue) {
     logger.info('Stripe checkout session not paid yet, ignoring', {
       sessionId: session.id,
       paymentStatus: session.payment_status,
@@ -35,9 +52,13 @@ const handleCheckoutCompleted = async (
     return
   }
 
+  if (session.subscription) {
+    await subscriptionService.syncFromStripe(toId(session.subscription))
+  }
+
   const result = await invoiceService.recordPayment({
     invoiceId,
-    amount: (session.amount_total ?? 0) / 100,
+    amount: getInvoiceCents(session) / 100,
     checkoutSessionId: session.id,
   })
   logger.info('Stripe payment processed', {
@@ -45,6 +66,20 @@ const handleCheckoutCompleted = async (
     sessionId: session.id,
     ...result,
   })
+}
+
+const handleEvent = async (event: Stripe.Event): Promise<void> => {
+  switch (event.type) {
+    case 'checkout.session.completed':
+      await handleCheckoutCompleted(event.data.object)
+      break
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted':
+      await subscriptionService.syncFromStripe(event.data.object.id)
+      break
+    default:
+      break
+  }
 }
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
@@ -70,12 +105,8 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
 
-  if (event.type !== 'checkout.session.completed') {
-    return NextResponse.json({ received: true })
-  }
-
   try {
-    await handleCheckoutCompleted(event.data.object)
+    await handleEvent(event)
   } catch (error) {
     // A non-2xx makes Stripe retry, except for states a retry can't fix
     if (isUnrecoverable(error)) {

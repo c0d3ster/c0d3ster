@@ -4,7 +4,7 @@ import Stripe from 'stripe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { InvoiceStatus } from '@/graphql/schema'
-import { invoiceService } from '@/services'
+import { invoiceService, subscriptionService } from '@/services'
 
 import { POST } from './route'
 
@@ -18,6 +18,7 @@ const mockEnv = vi.hoisted(() => ({
 vi.mock('@/libs/Env', () => ({ Env: mockEnv }))
 vi.mock('@/services', () => ({
   invoiceService: { recordPayment: vi.fn() },
+  subscriptionService: { syncFromStripe: vi.fn() },
 }))
 
 const stripe = new Stripe('sk_test_123')
@@ -116,6 +117,58 @@ describe('POST /api/webhooks/stripe', () => {
       checkoutSessionId: 'cs_1',
     })
   })
+
+  it('leaves the first plan month out of the invoice payment', async () => {
+    const response = await POST(
+      buildRequest(
+        completedEvent({
+          mode: 'subscription',
+          subscription: 'sub_1',
+          amount_total: 62000,
+          metadata: { invoiceId: 'invoice-1', invoiceAmountCents: '60000' },
+        })
+      )
+    )
+
+    expect(response.status).toBe(200)
+    expect(subscriptionService.syncFromStripe).toHaveBeenCalledWith('sub_1')
+    expect(invoiceService.recordPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 600 })
+    )
+  })
+
+  it('settles a waived build whose plan starts later', async () => {
+    await POST(
+      buildRequest(
+        completedEvent({
+          mode: 'subscription',
+          subscription: 'sub_1',
+          payment_status: 'no_payment_required',
+          amount_total: 0,
+          metadata: { invoiceId: 'invoice-1', invoiceAmountCents: '0' },
+        })
+      )
+    )
+
+    expect(invoiceService.recordPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 0 })
+    )
+  })
+
+  it.each(['customer.subscription.updated', 'customer.subscription.deleted'])(
+    'syncs the plan on %s',
+    async (type) => {
+      const payload = JSON.stringify({
+        id: 'evt_3',
+        object: 'event',
+        type,
+        data: { object: { id: 'sub_9' } },
+      })
+
+      expect((await POST(buildRequest(payload))).status).toBe(200)
+      expect(subscriptionService.syncFromStripe).toHaveBeenCalledWith('sub_9')
+    }
+  )
 
   it('ignores sessions that are not paid', async () => {
     const response = await POST(

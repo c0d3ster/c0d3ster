@@ -69,6 +69,9 @@ export type CreateInvoiceInput = {
   readonly lineItems?: InputMaybe<ReadonlyArray<InvoiceLineItemInput>>;
   readonly notes?: InputMaybe<Scalars['String']['input']>;
   readonly paymentInstructions?: InputMaybe<Scalars['String']['input']>;
+  readonly plan?: InputMaybe<SitePlan>;
+  readonly planMonthlyPrice?: InputMaybe<Scalars['Float']['input']>;
+  readonly planStartDate?: InputMaybe<Scalars['String']['input']>;
   readonly projectId: Scalars['ID']['input'];
   readonly taxRate?: InputMaybe<Scalars['Float']['input']>;
 };
@@ -206,10 +209,14 @@ export type Invoice = {
   readonly paidAmount: Scalars['Float']['output'];
   readonly paidAt?: Maybe<Scalars['String']['output']>;
   readonly paymentInstructions?: Maybe<Scalars['String']['output']>;
+  readonly plan?: Maybe<SitePlan>;
+  readonly planMonthlyPrice?: Maybe<Scalars['Float']['output']>;
+  readonly planStartDate?: Maybe<Scalars['String']['output']>;
   readonly projectId: Scalars['ID']['output'];
   readonly projectName: Scalars['String']['output'];
   readonly sentAt?: Maybe<Scalars['String']['output']>;
   readonly status: InvoiceStatus;
+  readonly subscription?: Maybe<InvoiceSubscription>;
   readonly subtotal: Scalars['Float']['output'];
   readonly taxAmount: Scalars['Float']['output'];
   readonly taxRate: Scalars['Float']['output'];
@@ -254,6 +261,13 @@ export enum InvoiceStatus {
   Sent = 'Sent',
   Viewed = 'Viewed'
 }
+
+export type InvoiceSubscription = {
+  readonly __typename?: 'InvoiceSubscription';
+  readonly cancelAtPeriodEnd: Scalars['Boolean']['output'];
+  readonly currentPeriodEnd?: Maybe<Scalars['String']['output']>;
+  readonly status: Scalars['String']['output'];
+};
 
 export type Lead = {
   readonly __typename?: 'Lead';
@@ -821,6 +835,7 @@ export type Query = {
   readonly projectRequests: ReadonlyArray<ProjectRequest>;
   readonly projects: ReadonlyArray<Project>;
   readonly suggestedInvoiceLineItems: ReadonlyArray<SuggestedInvoiceLineItem>;
+  readonly suggestedInvoicePlan?: Maybe<SitePlan>;
   readonly user?: Maybe<User>;
   readonly userFiles: ReadonlyArray<File>;
   readonly users: ReadonlyArray<User>;
@@ -914,6 +929,11 @@ export type QuerySuggestedInvoiceLineItemsArgs = {
 };
 
 
+export type QuerySuggestedInvoicePlanArgs = {
+  projectId: Scalars['ID']['input'];
+};
+
+
 export type QueryUserArgs = {
   id: Scalars['ID']['input'];
 };
@@ -927,6 +947,13 @@ export type QueryUserFilesArgs = {
 export type QueryUsersArgs = {
   filter?: InputMaybe<UserFilter>;
 };
+
+/** Monthly plan that keeps a delivered site running */
+export enum SitePlan {
+  Hosted = 'Hosted',
+  Maintained = 'Maintained',
+  Managed = 'Managed'
+}
 
 export type StatusUpdate = {
   readonly __typename?: 'StatusUpdate';
@@ -961,6 +988,9 @@ export type UpdateInvoiceInput = {
   readonly lineItems?: InputMaybe<ReadonlyArray<InvoiceLineItemInput>>;
   readonly notes?: InputMaybe<Scalars['String']['input']>;
   readonly paymentInstructions?: InputMaybe<Scalars['String']['input']>;
+  readonly plan?: InputMaybe<SitePlan>;
+  readonly planMonthlyPrice?: InputMaybe<Scalars['Float']['input']>;
+  readonly planStartDate?: InputMaybe<Scalars['String']['input']>;
   readonly taxRate?: InputMaybe<Scalars['Float']['input']>;
 };
 
@@ -1139,7 +1169,7 @@ export type GetInvoiceQueryVariables = Exact<{
 }>;
 
 
-export type GetInvoiceQuery = { readonly __typename?: 'Query', readonly getInvoice?: { readonly __typename?: 'Invoice', readonly id: string, readonly projectId: string, readonly projectName: string, readonly clientName: string, readonly clientEmail: string, readonly invoiceNumber: string, readonly status: InvoiceStatus, readonly depositPercent?: number | null, readonly depositAmount: number, readonly depositDueDate?: string | null, readonly balanceDueDate?: string | null, readonly subtotal: number, readonly discountType?: DiscountType | null, readonly discountValue?: number | null, readonly discountLabel?: string | null, readonly discountAmount?: number | null, readonly taxRate: number, readonly taxAmount: number, readonly totalAmount: number, readonly paidAmount: number, readonly notes?: string | null, readonly paymentInstructions?: string | null, readonly sentAt?: string | null, readonly paidAt?: string | null, readonly createdAt: string, readonly lineItems: ReadonlyArray<{ readonly __typename?: 'InvoiceLineItem', readonly id: string, readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number, readonly total: number, readonly sortOrder: number }> } | null };
+export type GetInvoiceQuery = { readonly __typename?: 'Query', readonly getInvoice?: { readonly __typename?: 'Invoice', readonly id: string, readonly projectId: string, readonly projectName: string, readonly clientName: string, readonly clientEmail: string, readonly invoiceNumber: string, readonly status: InvoiceStatus, readonly depositPercent?: number | null, readonly depositAmount: number, readonly depositDueDate?: string | null, readonly balanceDueDate?: string | null, readonly subtotal: number, readonly discountType?: DiscountType | null, readonly discountValue?: number | null, readonly discountLabel?: string | null, readonly discountAmount?: number | null, readonly taxRate: number, readonly taxAmount: number, readonly totalAmount: number, readonly paidAmount: number, readonly notes?: string | null, readonly paymentInstructions?: string | null, readonly plan?: SitePlan | null, readonly planMonthlyPrice?: number | null, readonly planStartDate?: string | null, readonly sentAt?: string | null, readonly paidAt?: string | null, readonly createdAt: string, readonly subscription?: { readonly __typename?: 'InvoiceSubscription', readonly status: string, readonly currentPeriodEnd?: string | null, readonly cancelAtPeriodEnd: boolean } | null, readonly lineItems: ReadonlyArray<{ readonly __typename?: 'InvoiceLineItem', readonly id: string, readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number, readonly total: number, readonly sortOrder: number }> } | null };
 
 export type MarkInvoiceViewedMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -1166,7 +1196,7 @@ export type SuggestedInvoiceLineItemsQueryVariables = Exact<{
 }>;
 
 
-export type SuggestedInvoiceLineItemsQuery = { readonly __typename?: 'Query', readonly suggestedInvoiceLineItems: ReadonlyArray<{ readonly __typename?: 'SuggestedInvoiceLineItem', readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number }> };
+export type SuggestedInvoiceLineItemsQuery = { readonly __typename?: 'Query', readonly suggestedInvoicePlan?: SitePlan | null, readonly suggestedInvoiceLineItems: ReadonlyArray<{ readonly __typename?: 'SuggestedInvoiceLineItem', readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number }> };
 
 export type CreateInvoiceMutationVariables = Exact<{
   input: CreateInvoiceInput;
@@ -2023,6 +2053,14 @@ export const GetInvoiceDocument = gql`
     paidAmount
     notes
     paymentInstructions
+    plan
+    planMonthlyPrice
+    planStartDate
+    subscription {
+      status
+      currentPeriodEnd
+      cancelAtPeriodEnd
+    }
     sentAt
     paidAt
     createdAt
@@ -2184,6 +2222,7 @@ export const SuggestedInvoiceLineItemsDocument = gql`
     quantity
     unitPrice
   }
+  suggestedInvoicePlan(projectId: $projectId)
 }
     `;
 

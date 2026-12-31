@@ -66,7 +66,7 @@ Rows below `Analytics setup` were added/revised after the taxonomy refinement th
 | E-commerce platform integration | $400–$1,500 | $750 |
 | Content & photography (copy, on-site photos, population) | $150–$600 | $300 |
 | QA & launch testing (manual/cross-browser/UAT only) | $50–$300 | $75 |
-| Ongoing maintenance & support (monthly retainer) | $50–$250/mo | $50/mo |
+| Ongoing maintenance & support | See monthly site plans below | $20/mo |
 | Technical advisory (flat planning session) | $300–$600 | $450 |
 | Online booking (third-party scheduler setup and embed) | $150–$500 | $250 |
 | Live chat (widget install, hours, auto-replies, routing) | $50–$200 | $100 |
@@ -77,6 +77,24 @@ Rows below `Analytics setup` were added/revised after the taxonomy refinement th
 The three `Design:` rows (2026-12: see the generator repricing note above for current numbers) replace the original single "Custom UI/UX design & branding" row ($800–$3,000), whose midpoint overquoted rebuilds for clients that already have a brand. A rebuild uses site design only; a full brand-new build stacks all three. Existing `custom_design` values were migrated to `site_design` (migration `0025`).
 
 The last three rows were added for the Modernizer's lead pitches. Public pricing data for these jobs is thin (mostly vendor pages, e.g. a Square Appointments embed quoted at $200 and a Vagaro widget install at $250), so each range started as an hours estimate at the blended rate (booking 2–6 hrs, live chat 1–3 hrs, reviews 1.5–4 hrs) before the generator repricing lowered them. Revisit once real invoices exist.
+
+### Monthly site plans
+
+Every site gets a monthly plan, Hosted unless an exception is made. The admin picks it on the invoice, so the client sees the build and the plan as one document and pays once.
+
+| Plan | Price | Covers |
+|---|---|---|
+| Hosted | $20/mo | Hosting, domain settings and renewal, security certificate, fixing anything that breaks |
+| Maintained | $35/mo | Hosted, plus occasional small edits on request (hours, wording, prices, photo swaps) |
+| Managed | $50/mo | Maintained, plus weekly and seasonal changes at no extra cost, and upkeep of connected tools such as a menu sync |
+
+New pages, features, redesigns, photo shoots and ads are quoted separately on every plan. Names, prices and copy live in `src/libs/sitePlans.ts`; Stripe product ids in `src/libs/stripeProducts.ts`.
+
+- **Exceptions:** the price can be overridden per invoice, or the plan set to None.
+- **Checkout:** the deposit never includes the plan. The balance checkout runs in Stripe's `subscription` mode, charging the balance and first month together. A waived build charges only the plan.
+- **Start date:** optional. If it's at least 49 hours away at checkout, billing starts then instead (Stripe needs 48 hours).
+- **Tracking:** `project_subscriptions` is written only by the Stripe webhook. The plan is never part of an invoice's `totalAmount` or `paidAmount`.
+- **`MaintenanceRetainer`** stays in the feature enum for existing data but is no longer added to invoices as a one-time item.
 
 ---
 

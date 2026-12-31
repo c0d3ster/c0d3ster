@@ -15,7 +15,7 @@ import type { ProjectFeature } from '@/graphql/schema'
 
 import { InvoiceStatus } from '@/graphql/schema'
 
-import { discountTypeEnum, invoiceStatusEnum } from './enums'
+import { discountTypeEnum, invoiceStatusEnum, sitePlanEnum } from './enums'
 import { projects } from './projects'
 import { users } from './users'
 
@@ -50,6 +50,10 @@ export const invoices = pgTable(
     paidAmount: money('paid_amount').notNull().default(0),
     notes: text('notes'),
     paymentInstructions: text('payment_instructions'),
+    // Monthly plan started by the balance checkout. Kept out of totalAmount, which is one-time only.
+    plan: sitePlanEnum('plan'),
+    planMonthlyPrice: money('plan_monthly_price'),
+    planStartDate: date('plan_start_date', { mode: 'date' }),
     stripeCheckoutSessionId: text('stripe_checkout_session_id'),
     sentAt: timestamp('sent_at'),
     viewedAt: timestamp('viewed_at'),

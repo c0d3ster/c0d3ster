@@ -2,10 +2,11 @@ import { auth } from '@clerk/nextjs/server'
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { InvoiceStatus } from '@/graphql/schema'
+import { InvoiceStatus, SitePlan } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { getStripe } from '@/libs/Stripe'
 import { invoiceService } from '@/services'
+import { findLiveSubscription } from '@/services/SubscriptionService'
 
 import { POST } from './route'
 
@@ -19,12 +20,16 @@ vi.mock('@/libs/Env', () => ({
 vi.mock('@/services', () => ({
   invoiceService: { getInvoiceById: vi.fn() },
 }))
+vi.mock('@/services/SubscriptionService', () => ({
+  findLiveSubscription: vi.fn(),
+}))
 vi.mock('@/models', () => ({ users: { clerkId: 'clerkId' } }))
 
 const create = vi.fn()
 
 const invoice = {
   id: 'invoice-1',
+  projectId: 'project-1',
   clientId: 'user-1',
   status: InvoiceStatus.Sent,
   depositPercent: 25,
@@ -161,6 +166,92 @@ describe('POST /api/invoices/[id]/checkout', () => {
     } as never)
 
     expect((await call('deposit')).status).toBe(400)
+  })
+
+  describe('with a monthly plan', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const mockPlanInvoice = (overrides: Record<string, unknown> = {}): void => {
+      vi.mocked(invoiceService.getInvoiceById).mockResolvedValue({
+        ...invoice,
+        plan: SitePlan.Hosted,
+        planMonthlyPrice: 20,
+        planStartDate: null,
+        ...overrides,
+      } as never)
+    }
+
+    beforeEach(() => {
+      create.mockClear()
+      vi.mocked(findLiveSubscription).mockResolvedValue(undefined)
+      mockPlanInvoice()
+    })
+
+    it('charges the balance once and the plan every month in one checkout', async () => {
+      await call('balance')
+
+      const params = create.mock.calls[0]?.[0]
+
+      expect(params.mode).toBe('subscription')
+      expect(params.line_items).toHaveLength(3)
+      expect(params.line_items[0].price_data.recurring).toBeUndefined()
+      expect(params.line_items[2].price_data).toMatchObject({
+        unit_amount: 2000,
+        recurring: { interval: 'month' },
+      })
+      expect(params.metadata.invoiceAmountCents).toBe('100000')
+      expect(params.payment_intent_data).toBeUndefined()
+      expect(params.subscription_data).toEqual({
+        metadata: {
+          invoiceId: 'invoice-1',
+          projectId: 'project-1',
+          clientId: 'user-1',
+          plan: 'hosted',
+        },
+      })
+    })
+
+    it('charges only the plan when the build is waived', async () => {
+      mockPlanInvoice({ totalAmount: 0, depositPercent: null })
+
+      expect((await call('balance')).status).toBe(200)
+      expect(chargedCents()).toBe(2000)
+      expect(create.mock.calls[0]?.[0].metadata.invoiceAmountCents).toBe('0')
+    })
+
+    it('keeps the plan out of the deposit', async () => {
+      await call('deposit')
+
+      expect(create.mock.calls[0]?.[0].mode).toBe('payment')
+      expect(chargedCents()).toBe(25000)
+    })
+
+    it('delays the first month until a future start date', async () => {
+      const start = new Date(Date.now() + 10 * DAY_MS)
+      mockPlanInvoice({ planStartDate: start })
+
+      await call('balance')
+
+      expect(create.mock.calls[0]?.[0].subscription_data.trial_end).toBe(
+        Math.floor(start.getTime() / 1000)
+      )
+    })
+
+    it('starts right away when the start date is too close for Stripe', async () => {
+      mockPlanInvoice({ planStartDate: new Date(Date.now() + DAY_MS) })
+
+      await call('balance')
+
+      expect(
+        create.mock.calls[0]?.[0].subscription_data.trial_end
+      ).toBeUndefined()
+    })
+
+    it('refuses to start a second plan on a project', async () => {
+      vi.mocked(findLiveSubscription).mockResolvedValue({ id: 's1' } as never)
+
+      expect((await call('balance')).status).toBe(400)
+      expect(create).not.toHaveBeenCalled()
+    })
   })
 
   it('returns 500 when Stripe is not configured', async () => {

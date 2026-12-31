@@ -12,7 +12,12 @@ import {
   useSuggestedInvoiceLineItems,
   useUpdateInvoice,
 } from '@/apiClients'
-import { DiscountType, InvoiceStatus } from '@/graphql/generated/graphql'
+import {
+  DiscountType,
+  InvoiceStatus,
+  SitePlan,
+} from '@/graphql/generated/graphql'
+import { getSitePlan } from '@/libs/sitePlans'
 import { Toast } from '@/libs/Toast'
 import {
   calculatePreviewTotals,
@@ -22,6 +27,7 @@ import {
 
 import type { LineItemDraft } from './InvoiceLineItemEditor'
 
+import { InvoicePlanSummary } from '../invoice/InvoicePlanSummary'
 import { InvoiceLineItemEditor } from './InvoiceLineItemEditor'
 
 type ExistingInvoice = NonNullable<GetInvoiceQuery['getInvoice']>
@@ -33,7 +39,7 @@ type CreateInvoiceFormProps = {
   initialProjectId?: string
 }
 
-type Step = 'project' | 'items' | 'discount' | 'terms' | 'preview'
+type Step = 'project' | 'items' | 'plan' | 'discount' | 'terms' | 'preview'
 
 type SharedInput = {
   lineItems: {
@@ -52,6 +58,7 @@ type SharedInput = {
 const STEPS: { id: Step; label: string }[] = [
   { id: 'project', label: 'Project' },
   { id: 'items', label: 'Line items' },
+  { id: 'plan', label: 'Monthly plan' },
   { id: 'discount', label: 'Discount' },
   { id: 'terms', label: 'Terms' },
   { id: 'preview', label: 'Preview' },
@@ -97,6 +104,13 @@ export const CreateInvoiceForm = ({
   const [discountLabel, setDiscountLabel] = useState(
     invoice?.discountLabel ?? ''
   )
+  const [plan, setPlan] = useState<SitePlan | ''>(invoice?.plan ?? '')
+  const [planMonthlyPrice, setPlanMonthlyPrice] = useState(
+    invoice?.planMonthlyPrice ?? 0
+  )
+  const [planStartDate, setPlanStartDate] = useState(() =>
+    toDateInput(invoice?.planStartDate)
+  )
   const [depositPercent, setDepositPercent] = useState(
     invoice?.depositPercent ?? 0
   )
@@ -122,18 +136,28 @@ export const CreateInvoiceForm = ({
   const stepIndex = STEPS.findIndex(({ id }) => id === step)
   const firstStepIndex = isEdit ? 1 : 0
 
-  // Picking a project pre-fills line items from its features (create only)
+  const choosePlan = (next: SitePlan | ''): void => {
+    setPlan(next)
+    setPlanMonthlyPrice(next ? getSitePlan(next).monthlyPrice : 0)
+  }
+
+  // Picking a project pre-fills its line items and default monthly plan (create only)
   useEffect(() => {
     if (isEdit || !projectId) return
     loadSuggestions({ variables: { projectId } })
-      .then(({ data }) =>
+      .then(({ data }) => {
         setItems(
           (data?.suggestedInvoiceLineItems ?? []).map((item) => ({
             ...item,
             key: newLineItemKey(),
           }))
         )
-      )
+        const suggested = data?.suggestedInvoicePlan ?? ''
+        setPlan(suggested)
+        setPlanMonthlyPrice(
+          suggested ? getSitePlan(suggested).monthlyPrice : 0
+        )
+      })
       .catch(() => Toast.error('Could not load suggested line items'))
   }, [projectId, isEdit, loadSuggestions])
 
@@ -145,7 +169,9 @@ export const CreateInvoiceForm = ({
 
   const validationError = (): string | null => {
     if (!projectId) return 'Pick a project'
-    if (items.length === 0) return 'Add at least one line item'
+    if (items.length === 0 && !plan) {
+      return 'Add at least one line item or a monthly plan'
+    }
     if (items.some(({ description }) => !description.trim())) {
       return 'Every line item needs a description'
     }
@@ -154,6 +180,12 @@ export const CreateInvoiceForm = ({
     }
     if (depositPercent < 0 || depositPercent > 100) {
       return 'Deposit must be between 0 and 100 percent'
+    }
+    if (plan && planMonthlyPrice < 1) {
+      return 'The monthly plan price must be at least $1'
+    }
+    if (plan && depositPercent === 100) {
+      return 'An invoice with a monthly plan cannot take a 100% deposit'
     }
     return null
   }
@@ -169,6 +201,9 @@ export const CreateInvoiceForm = ({
             discountType: discountType || null,
             discountValue: discountType ? discountValue : null,
             discountLabel: discountType ? discountLabel : null,
+            plan: plan || null,
+            planMonthlyPrice: plan ? planMonthlyPrice : undefined,
+            planStartDate: planStartDate || null,
           },
         },
       })
@@ -180,6 +215,11 @@ export const CreateInvoiceForm = ({
           projectId,
           ...shared,
           ...(discountType && { discountType, discountValue, discountLabel }),
+          ...(plan && {
+            plan,
+            planMonthlyPrice,
+            planStartDate: planStartDate || undefined,
+          }),
         },
       },
     })
@@ -286,6 +326,79 @@ export const CreateInvoiceForm = ({
 
       {step === 'items' && (
         <InvoiceLineItemEditor items={items} onChangeAction={setItems} />
+      )}
+
+      {step === 'plan' && (
+        <div className='space-y-3'>
+          <div>
+            <label htmlFor='site-plan' className={labelClass}>
+              Monthly plan
+            </label>
+            <select
+              id='site-plan'
+              className={inputClass}
+              value={plan}
+              onChange={(e) =>
+                choosePlan(
+                  Object.values(SitePlan).find(
+                    (option) => option === e.target.value
+                  ) ?? ''
+                )
+              }
+            >
+              <option value=''>None</option>
+              {Object.values(SitePlan).map((option) => {
+                const { label, monthlyPrice } = getSitePlan(option)
+                return (
+                  <option key={option} value={option}>
+                    {label} ({formatCurrency(monthlyPrice)}/month)
+                  </option>
+                )
+              })}
+            </select>
+          </div>
+          {plan && (
+            <>
+              <p className='font-mono text-xs text-green-300/60'>
+                {getSitePlan(plan).description}
+              </p>
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <div>
+                  <label htmlFor='plan-price' className={labelClass}>
+                    Price per month
+                  </label>
+                  <input
+                    id='plan-price'
+                    type='number'
+                    min='1'
+                    step='any'
+                    className={inputClass}
+                    value={planMonthlyPrice}
+                    onChange={(e) =>
+                      setPlanMonthlyPrice(Number(e.target.value))
+                    }
+                  />
+                </div>
+                <div>
+                  <label htmlFor='plan-start' className={labelClass}>
+                    Start date (optional)
+                  </label>
+                  <input
+                    id='plan-start'
+                    type='date'
+                    className={inputClass}
+                    value={planStartDate}
+                    onChange={(e) => setPlanStartDate(e.target.value)}
+                  />
+                </div>
+              </div>
+              <p className='font-mono text-xs text-green-300/60'>
+                Without a start date, or with one less than 49 hours away when
+                the client pays, the plan starts when the balance is paid.
+              </p>
+            </>
+          )}
+        </div>
       )}
 
       {step === 'discount' && (
@@ -449,6 +562,13 @@ export const CreateInvoiceForm = ({
               </p>
             )}
           </div>
+          {plan && (
+            <InvoicePlanSummary
+              plan={plan}
+              monthlyPrice={planMonthlyPrice}
+              startDate={planStartDate}
+            />
+          )}
           {notes && <p className='text-green-300/80'>{notes}</p>}
         </div>
       )}

@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sendInvoiceEmail } from '@/emails'
-import { DiscountType, InvoiceStatus, ProjectFeature } from '@/graphql/schema'
+import {
+  DiscountType,
+  InvoiceStatus,
+  ProjectFeature,
+  SitePlan,
+} from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { featurePricing } from '@/libs/featurePricing'
 
@@ -238,6 +243,53 @@ describe('InvoiceService', () => {
       expect(invoiceValues.totalAmount).toBe(120)
     })
 
+    it('uses the standard plan price unless one is given, outside the total', async () => {
+      const lineItems = [{ description: 'Build', unitPrice: 600 }]
+      await service.createInvoice({
+        projectId: 'project-1',
+        lineItems,
+        plan: SitePlan.Hosted,
+      })
+      await service.createInvoice({
+        projectId: 'project-1',
+        lineItems,
+        plan: SitePlan.Hosted,
+        planMonthlyPrice: 15,
+      })
+
+      expect(insertedValues.mock.calls[0]?.[0]).toMatchObject({
+        plan: SitePlan.Hosted,
+        planMonthlyPrice: 20,
+        totalAmount: 600,
+      })
+      expect(insertedValues.mock.calls[2]?.[0].planMonthlyPrice).toBe(15)
+    })
+
+    it('rejects a plan that could never start or would double bill', async () => {
+      const input = { projectId: 'project-1', plan: SitePlan.Hosted }
+
+      await expect(
+        service.createInvoice({ ...input, depositPercent: 100 })
+      ).rejects.toThrow('100% deposit')
+
+      vi.mocked(db.query.projectSubscriptions.findFirst).mockResolvedValueOnce({
+        id: 'sub-row',
+      } as never)
+
+      await expect(service.createInvoice(input)).rejects.toThrow(
+        'already has an active monthly plan'
+      )
+    })
+
+    it('never bills maintenance as a one-time item', async () => {
+      vi.mocked(db.query.projects.findFirst).mockResolvedValue({
+        ...mockProject,
+        features: [ProjectFeature.MaintenanceRetainer, ProjectFeature.Auth],
+      } as never)
+
+      expect(await service.getSuggestedLineItems('project-1')).toHaveLength(1)
+    })
+
     it('throws NOT_FOUND for an unknown project', async () => {
       vi.mocked(db.query.projects.findFirst).mockResolvedValue(undefined)
 
@@ -289,6 +341,50 @@ describe('InvoiceService', () => {
           discountLabel: 'Friends & Family',
         })
       )
+    })
+  })
+
+  describe('updateInvoice plan', () => {
+    it('reprices on a plan switch and clears everything on null', async () => {
+      const setValues = vi.fn()
+      tx.update.mockReturnValue({
+        set: (values: unknown) => {
+          setValues(values)
+          return { where: async () => undefined }
+        },
+      })
+      vi.mocked(db.query.invoices.findFirst).mockResolvedValue({
+        ...draftInvoice,
+        plan: SitePlan.Hosted,
+        planMonthlyPrice: 15,
+        planStartDate: null,
+      } as never)
+
+      await service.updateInvoice('invoice-1', { notes: 'x' })
+      await service.updateInvoice('invoice-1', { plan: SitePlan.Managed })
+      await service.updateInvoice('invoice-1', { plan: null })
+
+      expect(setValues.mock.calls.map(([v]) => v.planMonthlyPrice)).toEqual([
+        15,
+        50,
+        null,
+      ])
+    })
+  })
+
+  describe('getSuggestedPlan', () => {
+    it('defaults to Hosted, and to none once a plan is live or pending', async () => {
+      vi.mocked(db.query.invoices.findFirst).mockResolvedValueOnce(undefined)
+
+      expect(await service.getSuggestedPlan('project-1')).toBe(SitePlan.Hosted)
+      // The default mock returns an invoice, i.e. one with a plan is pending
+      expect(await service.getSuggestedPlan('project-1')).toBeNull()
+
+      vi.mocked(db.query.projectSubscriptions.findFirst).mockResolvedValueOnce({
+        id: 'sub-row',
+      } as never)
+
+      expect(await service.getSuggestedPlan('project-1')).toBeNull()
     })
   })
 

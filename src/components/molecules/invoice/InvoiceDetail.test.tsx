@@ -5,7 +5,7 @@ import {
   useGetInvoice,
   useMarkInvoiceViewed,
 } from '@/apiClients/invoiceApiClient'
-import { InvoiceStatus } from '@/graphql/generated/graphql'
+import { InvoiceStatus, SitePlan } from '@/graphql/generated/graphql'
 
 import { InvoiceDetail } from './InvoiceDetail'
 
@@ -45,6 +45,14 @@ const baseInvoice = {
   paymentInstructions: null,
   sentAt: '2026-01-02T00:00:00.000Z',
   createdAt: '2026-01-01T00:00:00.000Z',
+  plan: null as SitePlan | null,
+  planMonthlyPrice: null as number | null,
+  planStartDate: null as string | null,
+  subscription: null as {
+    status: string
+    currentPeriodEnd: string
+    cancelAtPeriodEnd: boolean
+  } | null,
   lineItems: [
     {
       id: 'li-1',
@@ -122,6 +130,40 @@ describe('InvoiceDetail', () => {
     expect(screen.queryByText(/pay deposit/i)).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /pay balance \$450\.00/i })
+    ).toBeInTheDocument()
+  })
+
+  it('asks for only the first month when the build is waived', () => {
+    mockInvoice({
+      totalAmount: 0,
+      depositAmount: 0,
+      plan: SitePlan.Hosted,
+      planMonthlyPrice: 20,
+    })
+    render(<InvoiceDetail id='inv-1' />)
+
+    expect(
+      screen.getByRole('button', { name: /pay & start plan \$20\.00/i })
+    ).toBeInTheDocument()
+  })
+
+  it('lets the client manage a running plan', () => {
+    mockInvoice({
+      status: InvoiceStatus.Paid,
+      paidAmount: 900,
+      plan: SitePlan.Hosted,
+      planMonthlyPrice: 20,
+      subscription: {
+        status: 'active',
+        currentPeriodEnd: '2027-02-15T12:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      },
+    })
+    render(<InvoiceDetail id='inv-1' />)
+
+    expect(screen.getByText(/active\. renews/i)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /manage or cancel plan/i })
     ).toBeInTheDocument()
   })
 

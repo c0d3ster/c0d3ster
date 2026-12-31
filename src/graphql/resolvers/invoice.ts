@@ -14,6 +14,7 @@ import type {
   InvoiceDetail,
   InvoiceParties,
   InvoiceService,
+  SubscriptionService,
   UserService,
 } from '@/services'
 
@@ -22,6 +23,8 @@ import {
   Invoice,
   InvoiceDashboardSummary,
   InvoiceStatus,
+  InvoiceSubscription,
+  SitePlan,
   SuggestedInvoiceLineItem,
   UpdateInvoiceInput,
   UserRole,
@@ -44,7 +47,8 @@ export class InvoiceResolver {
 
   constructor(
     private invoiceService: InvoiceService,
-    private userService: UserService
+    private userService: UserService,
+    private subscriptionService: SubscriptionService
   ) {}
 
   @Mutation(() => Invoice)
@@ -143,6 +147,15 @@ export class InvoiceResolver {
     }))
   }
 
+  @Query(() => SitePlan, { nullable: true })
+  async suggestedInvoicePlan(
+    @Arg('projectId', () => ID) projectId: string
+  ): Promise<SitePlan | null> {
+    const currentUser = await this.userService.getCurrentUserWithAuth()
+    this.userService.checkPermission(currentUser, UserRole.Admin)
+    return this.invoiceService.getSuggestedPlan(projectId)
+  }
+
   @Query(() => [Invoice])
   async getMyInvoices(): Promise<InvoiceDetail[]> {
     const currentUser = await this.userService.getCurrentUserWithAuth()
@@ -188,6 +201,22 @@ export class InvoiceResolver {
     return calculateDepositAmount(invoice.totalAmount, invoice.depositPercent)
   }
 
+  @FieldResolver(() => InvoiceSubscription, { nullable: true })
+  async subscription(
+    @Root() invoice: InvoiceDetail
+  ): Promise<InvoiceSubscription | null> {
+    if (!invoice.plan) return null
+    const subscription = await this.subscriptionService.getInvoiceSubscription(
+      invoice.id
+    )
+    if (!subscription) return null
+    return {
+      status: subscription.status,
+      currentPeriodEnd: subscription.currentPeriodEnd?.toISOString(),
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    }
+  }
+
   // Dates are exposed as ISO strings, matching the rest of the schema
   @FieldResolver(() => String, { nullable: true })
   depositDueDate(@Root() invoice: InvoiceDetail): string | null {
@@ -197,6 +226,11 @@ export class InvoiceResolver {
   @FieldResolver(() => String, { nullable: true })
   balanceDueDate(@Root() invoice: InvoiceDetail): string | null {
     return toIso(invoice.balanceDueDate)
+  }
+
+  @FieldResolver(() => String, { nullable: true })
+  planStartDate(@Root() invoice: InvoiceDetail): string | null {
+    return toIso(invoice.planStartDate)
   }
 
   @FieldResolver(() => String, { nullable: true })
