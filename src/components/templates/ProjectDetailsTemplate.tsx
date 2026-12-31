@@ -73,7 +73,6 @@ export const ProjectDetailsTemplate = ({
   const { url: resolvedLogoUrl, loading: logoResolving } = useResolvedFileUrl(
     project.logo
   )
-  const { url: clientLogoUrl } = useResolvedFileUrl(project.client?.logo)
   const displayLogo = currentLogoUrl || resolvedLogoUrl
 
   // Check if current user can edit this project (is client, assigned developer, or admin)
@@ -462,7 +461,7 @@ export const ProjectDetailsTemplate = ({
                     <>
                       <Avatar
                         name={getUserLabel(project.client, project.projectName)}
-                        imageUrl={clientLogoUrl ?? project.client.avatarUrl}
+                        imageUrl={project.client.logo ?? project.client.avatarUrl}
                       />
                       <span className='font-mono text-base text-green-300'>
                         {getUserLabel(project.client, project.projectName)}

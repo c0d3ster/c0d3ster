@@ -25,13 +25,6 @@ vi.mock('@/apiClients/userApiClient', async () => {
   }
 })
 
-vi.mock('@/apiClients/fileApiClient', () => ({
-  useResolvedFileUrl: (key?: string | null) => ({
-    url: key ? `https://files.test/${key}` : undefined,
-    loading: false,
-  }),
-}))
-
 // Mock utils
 vi.mock('@/utils', () => ({
   isAdminRole: (role: string) => role === UserRole.Admin,
@@ -297,7 +290,7 @@ describe('CompactUserProfile', () => {
     })
     mockGetMe.mockReturnValue({
       data: {
-        me: { firstName: 'Paul', role: UserRole.Client, logo: 'rogue.png' },
+        me: { firstName: 'Paul', role: UserRole.Client, logo: 'https://files.test/rogue.png' },
       },
       loading: false,
     })

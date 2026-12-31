@@ -6,7 +6,10 @@ import type { UpdateUserInput } from '@/graphql/schema'
 import { UserResolver } from '@/graphql/resolvers/UserResolver'
 import { UserRole } from '@/graphql/schema'
 import { createMockUser } from '@/tests/mocks/auth'
-import { createMockUserService } from '@/tests/mocks/services'
+import {
+  createMockFileService,
+  createMockUserService,
+} from '@/tests/mocks/services'
 
 describe('UserResolver', () => {
   let userResolver: UserResolver
@@ -14,7 +17,10 @@ describe('UserResolver', () => {
 
   beforeEach(() => {
     mockUserService = createMockUserService()
-    userResolver = new UserResolver(mockUserService as any)
+    userResolver = new UserResolver(
+      mockUserService as any,
+      createMockFileService() as any
+    )
   })
 
   describe('me', () => {
