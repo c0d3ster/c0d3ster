@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { GLYPHS_PASSED_HEADER_EVENT } from '@/components/atoms'
 import { BRAND_NAME } from '@/constants'
 
 import type { NavItem } from './SiteHeader'
@@ -99,6 +100,20 @@ describe('SiteHeader', () => {
 
     expect(header).toHaveAttribute('style')
     expect(header.getAttribute('style')).toContain('opacity')
+  })
+
+  it('drops in on the landing page once the glyphs pass, without scrolling', () => {
+    render(<SiteHeader menuItems={sampleMenuItems} />)
+
+    const header = screen.getByRole('banner')
+
+    expect(header).toHaveStyle({ opacity: '0', transform: 'translateY(-100%)' })
+
+    act(() => {
+      window.dispatchEvent(new Event(GLYPHS_PASSED_HEADER_EVENT))
+    })
+
+    expect(header).toHaveStyle({ opacity: '1', transform: 'translateY(0%)' })
   })
 
   it('sets up scroll event listener', () => {

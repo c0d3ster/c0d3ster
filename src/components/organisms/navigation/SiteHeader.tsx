@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
+import { GLYPHS_PASSED_HEADER_EVENT } from '@/components/atoms'
 import { BRAND_NAME, LOGO_PATH } from '@/constants'
 
 export type NavItem = { label: string; href: string; shortLabel?: string }
@@ -22,6 +23,7 @@ export const SiteHeader = ({
   isNavPending = false,
 }: SiteHeaderProps) => {
   const [scrollY, setScrollY] = useState(0)
+  const [hasGlyphsPassed, setHasGlyphsPassed] = useState(false)
   const [activeItem, setActiveItem] = useState<string>('home')
   const setScrollYRef = useRef(setScrollY)
   const setActiveItemRef = useRef(setActiveItem)
@@ -42,6 +44,14 @@ export const SiteHeader = ({
 
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  useEffect(() => {
+    const handleGlyphsPassed = (): void => setHasGlyphsPassed(true)
+
+    window.addEventListener(GLYPHS_PASSED_HEADER_EVENT, handleGlyphsPassed)
+    return () =>
+      window.removeEventListener(GLYPHS_PASSED_HEADER_EVENT, handleGlyphsPassed)
   }, [])
 
   // Handle route-based highlighting
@@ -144,15 +154,16 @@ export const SiteHeader = ({
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
-  // Header animation: fade in when scrolling down, fade out when at top
-  // Only fade for guests, signed-in users always see the header
+  // Header animation on the landing page: drops in as the first glyphs fall past it, or follows
+  // the scroll if the visitor gets there first. Signed-in users always see the header.
   const fadeStart = 50 // Start fading in at 50px scroll
   const fadeEnd = 225 // Fully visible at 150px scroll
   const fadeProgress = Math.max(
     0,
     Math.min(1, (scrollY - fadeStart) / (fadeEnd - fadeStart))
   )
-  const opacity = shouldFade && !(isLoaded && user) ? fadeProgress : 1
+  const isAlwaysVisible = !shouldFade || hasGlyphsPassed || (isLoaded && user)
+  const visibility = isAlwaysVisible ? 1 : fadeProgress
 
   // Generate the actual navigation items with custom route logic
   const renderMenuItems = () => {
@@ -280,8 +291,11 @@ export const SiteHeader = ({
 
   return (
     <header
-      className='fixed inset-x-0 top-0 z-50 border-b border-green-400/20 bg-black/80 backdrop-blur-sm transition-opacity duration-300'
-      style={{ opacity }}
+      className='fixed inset-x-0 top-0 z-50 border-b border-green-400/20 bg-black/80 backdrop-blur-sm transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none'
+      style={{
+        opacity: visibility,
+        transform: `translateY(${(visibility - 1) * 100}%)`,
+      }}
     >
       <div className='container mx-auto flex items-center justify-between gap-3 p-4'>
         {/* Logo */}
