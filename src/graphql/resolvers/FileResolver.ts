@@ -29,6 +29,7 @@ import {
   UserRole,
 } from '@/graphql/schema'
 import { logger } from '@/libs/Logger'
+import { isSiteMedia } from '@/services/FileService'
 import { isAdminRole } from '@/utils'
 import {
   isAllowedImageContentType,
@@ -601,6 +602,11 @@ export class FileResolver {
         currentUser.id,
         currentUser.role
       )
+    }
+
+    // The client's live site loads these photos, so deleting one leaves a hole in it
+    if (isSiteMedia(fileRecord.filePath) && !isAdminRole(currentUser.role)) {
+      throw new Error('This photo is used on the live site')
     }
 
     // The DB row is the source of truth for what files exist, so it must be

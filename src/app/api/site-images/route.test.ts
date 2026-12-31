@@ -59,6 +59,12 @@ describe('POST /api/site-images', () => {
     )
   })
 
+  it('stores a repeated photo once', async () => {
+    await call({ projectRequestId, images: [{ url }, { url }] })
+
+    expect(fileService.storeSiteImage).toHaveBeenCalledOnce()
+  })
+
   it('reports a bad image without failing the others', async () => {
     vi.mocked(fileService.storeSiteImage).mockRejectedValueOnce(new Error('x'))
 

@@ -24,7 +24,11 @@ import { schemas } from '@/models'
 // Objects under this prefix live in the public media bucket. Everything else is private.
 const SITE_MEDIA_PREFIX = 'sites/'
 
-const isSiteMedia = (key: string): boolean => key.startsWith(SITE_MEDIA_PREFIX)
+export const isSiteMedia = (key: string): boolean =>
+  key.startsWith(SITE_MEDIA_PREFIX)
+
+const shortHash = (value: string | Buffer): string =>
+  createHash('sha256').update(value).digest('hex').slice(0, 16)
 
 type SiteImage = { url: string; placement: FilePlacement; caption?: string }
 
@@ -485,54 +489,72 @@ export class FileService {
 
   /**
    * Copy one photo from a client's old site into the public media bucket, as one of the request's
-   * files (or the project's, once it is approved). The key comes from the source URL, so running
-   * an import again finds the first copy instead of adding another.
+   * files (or the project's, once it is approved). The key starts with a hash of the source URL, so
+   * running an import again finds the first copy instead of adding another.
    */
   async storeSiteImage(
     projectRequestId: string,
     { url, placement, caption }: SiteImage
   ): Promise<{ fileId: string; publicUrl: string }> {
-    const hash = createHash('sha256').update(url).digest('hex').slice(0, 24)
-    const prefix = `${SITE_MEDIA_PREFIX}${projectRequestId}/${hash}`
-    const existing = await db.query.files.findFirst({
-      where: like(schemas.files.filePath, `${prefix}.%`),
+    const prefix = `${SITE_MEDIA_PREFIX}${projectRequestId}/${shortHash(url)}`
+    const toResult = async ({
+      id,
+      filePath,
+    }: FileRecord): Promise<{ fileId: string; publicUrl: string }> => ({
+      fileId: id,
+      publicUrl: await this.generatePresignedDownloadUrl(filePath),
     })
-    if (existing) {
-      return {
-        fileId: existing.id,
-        publicUrl: await this.generatePresignedDownloadUrl(existing.filePath),
-      }
-    }
+
+    const existing = await db.query.files.findFirst({
+      where: like(schemas.files.filePath, `${prefix}-%`),
+    })
+    if (existing) return toResult(existing)
 
     const image = await fetchRemoteImage(url)
-    const key = `${prefix}.${image.fileName.split('.').pop()}`
+    // The bytes are part of the key too, so a changed photo never reuses a cached address
+    const extension = image.fileName.split('.').pop()
+    const key = `${prefix}-${shortHash(image.buffer)}.${extension}`
     await this.uploadFile(key, image.buffer, image.contentType)
 
-    const project = await db.query.projects.findFirst({
-      where: eq(schemas.projects.requestId, projectRequestId),
-    })
-    const [file] = await db
-      .insert(schemas.files)
-      .values({
-        projectRequestId,
-        projectId: project?.id,
-        fileName: image.fileName,
-        originalFileName: image.fileName,
-        contentType: image.contentType,
-        fileSize: image.buffer.length,
-        filePath: key,
-        isClientVisible: true,
-        description: `Copied from ${url}`,
-        caption,
-        placement,
+    const file = await db.transaction(async (tx) => {
+      // Approval updates this row before it moves the request's files. Waiting for it here means
+      // the photo either gets moved with them or sees the new project.
+      await tx
+        .select({ id: schemas.projectRequests.id })
+        .from(schemas.projectRequests)
+        .where(eq(schemas.projectRequests.id, projectRequestId))
+        .for('update')
+
+      // An overlapping import may have saved it in the meantime
+      const saved = await tx.query.files.findFirst({
+        where: like(schemas.files.filePath, `${prefix}-%`),
       })
-      .returning()
-    // No cleanup on failure: a retry writes the same key again
-    if (!file) throw new Error('Failed to save the image file record')
-    return {
-      fileId: file.id,
-      publicUrl: await this.generatePresignedDownloadUrl(key),
-    }
+      if (saved) return saved
+
+      const project = await tx.query.projects.findFirst({
+        where: eq(schemas.projects.requestId, projectRequestId),
+      })
+      const [created] = await tx
+        .insert(schemas.files)
+        .values({
+          projectRequestId,
+          projectId: project?.id,
+          fileName: image.fileName,
+          originalFileName: image.fileName,
+          contentType: image.contentType,
+          fileSize: image.buffer.length,
+          filePath: key,
+          isClientVisible: true,
+          description: `Copied from ${url}`,
+          caption,
+          placement,
+        })
+        .returning()
+      // No cleanup on failure: a retry writes the same key again
+      if (!created) throw new Error('Failed to save the image file record')
+      return created
+    })
+    return toResult(file)
   }
 
   async getProjectRequestFiles(projectRequestId: string): Promise<FileRecord[]> {

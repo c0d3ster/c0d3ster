@@ -1246,6 +1246,23 @@ describe('FileResolver', () => {
   })
 
   describe('deleteFile', () => {
+    it("keeps a client from deleting a photo their live site uses", async () => {
+      mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+        createMockUser({ role: UserRole.Client })
+      )
+      mockFileService.getProjectFileRecordById.mockResolvedValue({
+        id: 'file-1',
+        projectId: 'project-1',
+        filePath: 'sites/request-1/a-b.jpg',
+      })
+      mockProjectService.getProjectById.mockResolvedValue(createMockProject())
+
+      await expect(fileResolver.deleteFile('file-1')).rejects.toThrow(
+        'used on the live site'
+      )
+      expect(mockFileService.deleteProjectFileRecord).not.toHaveBeenCalled()
+    })
+
     it('should delete the DB record and the R2 object when user has access', async () => {
       const currentUser = createMockUser()
       const mockRecord = createMockFileRecord()
