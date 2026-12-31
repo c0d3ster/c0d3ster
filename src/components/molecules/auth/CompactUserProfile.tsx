@@ -3,7 +3,6 @@
 import { useUser } from '@clerk/nextjs'
 import Image from 'next/image'
 
-import { useResolvedFileUrl } from '@/apiClients/fileApiClient'
 import { useGetMe } from '@/apiClients/userApiClient'
 import { AdminBadge, ClientBadge, DevBadge } from '@/components/atoms'
 import { UserRole } from '@/graphql/generated/graphql'
@@ -12,7 +11,7 @@ import { isAdminRole } from '@/utils'
 export const CompactUserProfile = () => {
   const { user: clerkUser, isLoaded } = useUser()
   const { data: userData, loading: isLoading } = useGetMe()
-  const { url: logoUrl } = useResolvedFileUrl(userData?.me?.logo)
+  const logoUrl = userData?.me?.logo
   const userRole = userData?.me?.role
   const isAdmin = isAdminRole(userRole)
   const isDeveloper = userRole === UserRole.Developer

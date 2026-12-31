@@ -26,6 +26,7 @@ import { db } from '@/libs/DB'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
 import { isAdminRole, isDeveloperOrHigherRole } from '@/utils'
+import { toPublicUser } from '@/utils/publicUser'
 
 @Resolver(() => Project)
 export class ProjectResolver {
@@ -53,7 +54,7 @@ export class ProjectResolver {
   private async getProjectUser(project: ProjectRecord, userId: string) {
     const user = await this.userService.getUserById(userId)
     if (!user || (await this.canSeePrivateDetails(project))) return user
-    return { ...user, email: '' }
+    return toPublicUser(user)
   }
 
   @Query(() => [Project])
@@ -64,7 +65,14 @@ export class ProjectResolver {
   ) {
     // Allow public access for SUPPORT_EMAIL without authentication
     if (userEmail === SUPPORT_EMAIL) {
-      return await this.projectService.getProjects(filter)
+      const owner = await this.userService.getUserByEmail(SUPPORT_EMAIL)
+      if (!owner) return []
+      const projects = await this.projectService.getProjects(filter)
+      // The same projects whose pages are public in getProjectBySlug
+      return projects.filter(
+        ({ clientId, developerId }) =>
+          clientId === owner.id || developerId === owner.id
+      )
     }
 
     // For other users, require authentication

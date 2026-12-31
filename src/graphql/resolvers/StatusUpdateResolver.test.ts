@@ -37,7 +37,8 @@ describe('StatusUpdateResolver', () => {
           statusUpdate as any
         )
 
-        expect(result).toEqual(user)
+        expect(result).toMatchObject({ id: 'user-1', email: '' })
+        expect(result).not.toHaveProperty('role')
         expect(mockUserService.getUserById).toHaveBeenCalledWith('user-1')
       })
 

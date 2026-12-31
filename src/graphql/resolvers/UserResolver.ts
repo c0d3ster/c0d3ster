@@ -9,7 +9,7 @@ import {
   Root,
 } from 'type-graphql'
 
-import type { UserService } from '@/services'
+import type { FileService, UserService } from '@/services'
 
 import {
   UpdateUserInput,
@@ -22,7 +22,10 @@ import { logger } from '@/libs/Logger'
 
 @Resolver(() => User)
 export class UserResolver {
-  constructor(private userService: UserService) {}
+  constructor(
+    private userService: UserService,
+    private fileService: FileService
+  ) {}
 
   @Query(() => User, { nullable: true })
   async me() {
@@ -147,7 +150,8 @@ export class UserResolver {
 
   @FieldResolver(() => String, { nullable: true })
   async logo(@Root() parent: User) {
-    return await this.userService.getOnlyProjectLogo(parent.id)
+    const logo = await this.userService.getOnlyProjectLogo(parent.id)
+    return (await this.fileService.getLogoUrl(logo)) ?? null
   }
 
   @FieldResolver(() => [String], { nullable: true })

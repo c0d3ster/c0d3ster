@@ -70,7 +70,7 @@ async function createSchema(): Promise<GraphQLSchema> {
       // scalarsMap: [{ type: JSONType, scalar: JSONScalar }],
       container: {
         get(someClass) {
-          if (someClass === UserResolver) return new UserResolver(userService)
+          if (someClass === UserResolver) return new UserResolver(userService, fileService)
           if (someClass === ProjectResolver)
             return new ProjectResolver(projectService, userService, fileService)
           if (someClass === ProjectRequestResolver)

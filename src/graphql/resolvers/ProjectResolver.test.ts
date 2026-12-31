@@ -58,13 +58,17 @@ describe('ProjectResolver', () => {
     })
 
     it('should return projects for support email without auth', async () => {
-      const mockProjects = [createMockProject()]
+      const ours = { ...createMockProject(), developerId: 'owner' }
+      const someoneElses = { ...createMockProject(), developerId: 'other' }
 
-      mockProjectService.getProjects.mockResolvedValue(mockProjects)
+      mockUserService.getUserByEmail.mockResolvedValue(
+        createMockUser({ id: 'owner' })
+      )
+      mockProjectService.getProjects.mockResolvedValue([ours, someoneElses])
 
       const result = await projectResolver.projects(undefined, SUPPORT_EMAIL)
 
-      expect(result).toEqual(mockProjects)
+      expect(result).toEqual([ours])
       expect(mockProjectService.getProjects).toHaveBeenCalledWith(undefined)
     })
 
