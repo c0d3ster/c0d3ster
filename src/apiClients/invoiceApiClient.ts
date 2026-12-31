@@ -62,6 +62,12 @@ export const GET_INVOICE = gql`
       projectName
       clientName
       clientEmail
+      projectDetails {
+        projectType
+        overview
+        timeline
+        sitePreviewUrl
+      }
       invoiceNumber
       status
       depositPercent

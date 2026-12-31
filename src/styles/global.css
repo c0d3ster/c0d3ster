@@ -175,3 +175,30 @@
 .lead-map .maplibregl-ctrl-attrib-button {
   filter: invert(1);
 }
+
+/* Printing an invoice prints only the document, on white, in the browser's Save as PDF too */
+@media print {
+  html:has(.invoice-document) {
+    background-color: #fff;
+    color-scheme: light;
+  }
+
+  body:has(.invoice-document) * {
+    visibility: hidden;
+  }
+
+  .invoice-document,
+  body:has(.invoice-document) .invoice-document * {
+    visibility: visible;
+    print-color-adjust: exact;
+  }
+
+  .invoice-document {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+}
+
+@page {
+  margin: 0.4in;
+}

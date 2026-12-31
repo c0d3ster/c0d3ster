@@ -21,7 +21,7 @@ const featureLabels: Record<string, FeatureLabel> = {
   },
   email: {
     label: 'Email Integration',
-    description: 'Transactional email delivery setup',
+    description: 'Contact form and automated email delivery',
   },
   site_design: {
     label: 'Design: Site',
@@ -88,7 +88,7 @@ const featureLabels: Record<string, FeatureLabel> = {
   qa_launch_testing: {
     label: 'QA & Launch Testing',
     description:
-      'Manual cross-browser/device testing and user acceptance testing before launch (automated test coverage is included in base development, not billed separately)',
+      'Hands-on testing across browsers and devices, plus a final review with you before launch',
   },
   maintenance_retainer: {
     label: 'Ongoing Maintenance & Support',
@@ -132,4 +132,20 @@ export const getFeatureLabel = (value: string): FeatureLabel => {
     throw new Error(`No feature label defined for "${value}"`)
   }
   return entry
+}
+
+/**
+ * The note under an invoice line. Only for lines still named after their feature: once an admin
+ * rewords one, the stock description may no longer be true.
+ */
+export const getLineItemNotes = ({
+  feature,
+  description,
+}: {
+  feature?: string | null
+  description: string
+}): string | null => {
+  if (!feature) return null
+  const entry = getFeatureLabel(feature)
+  return entry.label === description ? entry.description : null
 }

@@ -253,6 +253,13 @@
       "when": 1798681878178,
       "tag": "0035_add_site_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798732151247,
+      "tag": "0036_add_site_preview_placement",
+      "breakpoints": true
     }
   ]
 }

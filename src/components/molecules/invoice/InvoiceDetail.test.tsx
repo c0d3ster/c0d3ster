@@ -5,7 +5,7 @@ import {
   useGetInvoice,
   useMarkInvoiceViewed,
 } from '@/apiClients/invoiceApiClient'
-import { InvoiceStatus, SitePlan } from '@/graphql/generated/graphql'
+import { InvoiceStatus, ProjectType, SitePlan } from '@/graphql/generated/graphql'
 
 import { InvoiceDetail } from './InvoiceDetail'
 
@@ -28,6 +28,12 @@ const baseInvoice = {
   projectName: 'Acme Portal',
   clientName: 'Casey Client',
   clientEmail: 'c@x.io',
+  projectDetails: {
+    projectType: ProjectType.WebApp,
+    overview: 'A client portal',
+    timeline: '2 months',
+    sitePreviewUrl: 'https://r2.test/preview' as string | null,
+  },
   invoiceNumber: 'INV-2026-001',
   status: InvoiceStatus.Sent,
   depositPercent: 50,
@@ -95,6 +101,25 @@ describe('InvoiceDetail', () => {
     expect(screen.getByText('Casey Client')).toBeInTheDocument()
     expect(screen.getByText('c@x.io')).toBeInTheDocument()
     expect(screen.getByText('Acme Portal')).toBeInTheDocument()
+  })
+
+  it('shows the project request details and the site preview', () => {
+    mockInvoice()
+    render(<InvoiceDetail id='inv-1' />)
+
+    expect(screen.getByText('Web App')).toBeInTheDocument()
+    expect(screen.getByText('A client portal')).toBeInTheDocument()
+    expect(screen.getByText('2 months')).toBeInTheDocument()
+    expect(screen.getByText('Site Preview')).toBeInTheDocument()
+  })
+
+  it('leaves the preview frame out until there is an image', () => {
+    mockInvoice({
+      projectDetails: { ...baseInvoice.projectDetails, sitePreviewUrl: null },
+    })
+    render(<InvoiceDetail id='inv-1' />)
+
+    expect(screen.queryByText('Site Preview')).not.toBeInTheDocument()
   })
 
   it('marks a sent invoice as viewed on first load', () => {
@@ -171,7 +196,9 @@ describe('InvoiceDetail', () => {
     mockInvoice({ status: InvoiceStatus.Paid, paidAmount: 900 })
     render(<InvoiceDetail id='inv-1' />)
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /pay/i })
+    ).not.toBeInTheDocument()
   })
 
   it('re-fetches by polling after returning from Stripe', () => {

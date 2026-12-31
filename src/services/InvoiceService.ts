@@ -4,6 +4,7 @@ import { GraphQLError } from 'graphql'
 import type {
   CreateInvoiceInput,
   InvoiceLineItemInput,
+  InvoiceProjectDetails,
   UpdateInvoiceInput,
 } from '@/graphql/schema'
 import type { InvoiceLineItemRecord, InvoiceRecord } from '@/models'
@@ -11,6 +12,7 @@ import type { InvoiceLineItemRecord, InvoiceRecord } from '@/models'
 import { sendInvoiceEmail } from '@/emails'
 import {
   DiscountType,
+  FilePlacement,
   InvoiceStatus,
   ProjectFeature,
   SitePlan,
@@ -22,6 +24,8 @@ import { expireOpenCheckouts } from '@/libs/openCheckouts'
 import { getSitePlan, isPlanStartTooFar } from '@/libs/sitePlans'
 import { schemas } from '@/models'
 import { getBaseUrl } from '@/utils/Env'
+
+import type { FileService } from './FileService'
 
 import { findLiveSubscription } from './SubscriptionService'
 
@@ -317,6 +321,10 @@ const isOverdue = (
 }
 
 export class InvoiceService {
+  constructor(
+    private fileService: Pick<FileService, 'generatePresignedDownloadUrl'>
+  ) {}
+
   // Admin list. `overdueOnly` uses the date-based overdue check.
   async getAllInvoices(
     status?: InvoiceStatus,
@@ -443,6 +451,55 @@ export class InvoiceService {
       projectName: project.title ?? project.projectName,
       clientName: clientName || client.email,
       clientEmail: client.email,
+    }
+  }
+
+  async getProjectDetails(projectId: string): Promise<InvoiceProjectDetails> {
+    const project = await db.query.projects.findFirst({
+      where: eq(schemas.projects.id, projectId),
+    })
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      })
+    }
+    const [request, sitePreviewUrl] = await Promise.all([
+      project.requestId
+        ? db.query.projectRequests.findFirst({
+            where: eq(schemas.projectRequests.id, project.requestId),
+          })
+        : undefined,
+      this.getSitePreviewUrl(projectId),
+    ])
+    return {
+      projectType: project.projectType,
+      overview: project.overview ?? undefined,
+      timeline: request?.timeline ?? undefined,
+      sitePreviewUrl,
+    }
+  }
+
+  // The invoice still works without its picture, so a storage problem only hides it
+  private async getSitePreviewUrl(
+    projectId: string
+  ): Promise<string | undefined> {
+    try {
+      const preview = await db.query.files.findFirst({
+        where: and(
+          eq(schemas.files.projectId, projectId),
+          eq(schemas.files.placement, FilePlacement.SitePreview),
+          eq(schemas.files.isClientVisible, true),
+          like(schemas.files.contentType, 'image/%')
+        ),
+        orderBy: [desc(schemas.files.createdAt)],
+      })
+      if (!preview) return undefined
+      return await this.fileService.generatePresignedDownloadUrl(
+        preview.filePath
+      )
+    } catch (error) {
+      logger.error('Could not load the site preview', { projectId, error })
+      return undefined
     }
   }
 
@@ -696,7 +753,9 @@ export class InvoiceService {
         to: client.email,
         clientName: client.firstName || client.email,
         invoiceNumber: existing.invoiceNumber,
-        projectName: project.projectName,
+        projectName: project.title ?? project.projectName,
+        ...(await this.getProjectDetails(project.id)),
+        issuedAt: new Date(),
         lineItems: existing.lineItems,
         ...deriveInvoiceAmounts(existing),
         discountLabel: existing.discountLabel,

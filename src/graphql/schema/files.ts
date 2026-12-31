@@ -25,6 +25,7 @@ export enum FilePlacement {
   Document = 'document',
   Other = 'other',
   Logo = 'logo',
+  SitePreview = 'site_preview',
 }
 
 registerEnumType(FilePlacement, {

@@ -9,6 +9,7 @@ type DateFormatOptions = {
   includeSeconds?: boolean
   format?: 'short' | 'medium' | 'long' | 'full'
   locale?: string
+  timeZone?: string
 }
 
 /**
@@ -60,6 +61,7 @@ const formatDate = (
     includeSeconds = false,
     format = 'medium',
     locale = 'en-US',
+    timeZone,
   } = options
 
   const timestamp = parseTimestamp(value)
@@ -83,6 +85,7 @@ const formatDate = (
     } else {
       // Use toLocaleDateString for date only
       return date.toLocaleDateString(locale, {
+        timeZone,
         year: 'numeric',
         month:
           format === 'short' ? 'short' : format === 'long' ? 'long' : 'short',
@@ -115,6 +118,14 @@ export const formatCardDate = (value: DateInput): string => {
     format: 'short',
     locale: 'en-US',
   })
+}
+
+/**
+ * Formats a date picked without a time (a due date). These are stored as UTC midnight, so
+ * local time would show the day before in the US.
+ */
+export const formatCalendarDate = (value: DateInput): string => {
+  return formatDate(value, { format: 'short', timeZone: 'UTC' })
 }
 
 /**

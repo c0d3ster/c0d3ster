@@ -13,6 +13,7 @@ type ProjectFileUploadProps = {
 const PLACEMENT_OPTIONS: { value: FilePlacement; label: string }[] = [
   { value: FilePlacement.Gallery, label: 'Gallery' },
   { value: FilePlacement.Hero, label: 'Hero' },
+  { value: FilePlacement.SitePreview, label: 'Site preview (shown on invoices)' },
   { value: FilePlacement.Document, label: 'Document' },
   { value: FilePlacement.Other, label: 'Other' },
 ]

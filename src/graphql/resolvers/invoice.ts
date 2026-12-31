@@ -22,6 +22,7 @@ import {
   CreateInvoiceInput,
   Invoice,
   InvoiceDashboardSummary,
+  InvoiceProjectDetails,
   InvoiceStatus,
   InvoiceSubscription,
   SitePlan,
@@ -178,6 +179,13 @@ export class InvoiceResolver {
   @FieldResolver(() => String)
   async clientEmail(@Root() invoice: InvoiceDetail): Promise<string> {
     return (await this.getParties(invoice)).clientEmail
+  }
+
+  @FieldResolver(() => InvoiceProjectDetails)
+  projectDetails(
+    @Root() invoice: InvoiceDetail
+  ): Promise<InvoiceProjectDetails> {
+    return this.invoiceService.getProjectDetails(invoice.projectId)
   }
 
   // Derived on read: only totalAmount is stored (see deriveInvoiceAmounts)
