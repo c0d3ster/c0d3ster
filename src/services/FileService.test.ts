@@ -569,6 +569,68 @@ describe('FileService', () => {
     })
   })
 
+  describe('storeSiteImage', () => {
+    const image = {
+      url: 'https://old.example.com/a.jpg',
+      placement: FilePlacement.Gallery,
+      caption: 'Kitchen',
+    }
+
+    beforeEach(() => {
+      Object.assign(Env, {
+        R2_MEDIA_BUCKET_NAME: 'media',
+        R2_MEDIA_URL: 'https://media.example.com/',
+      })
+      vi.mocked(fetchRemoteImage).mockResolvedValue({
+        buffer: Buffer.from('jpg-bytes'),
+        contentType: 'image/jpeg',
+        fileName: 'a.jpg',
+      })
+      mockS3Send.mockResolvedValue({})
+    })
+
+    it('stores the photo publicly with a permanent link', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(undefined)
+      vi.mocked(db.query.projects.findFirst).mockResolvedValue({
+        id: 'project-1',
+      } as any)
+      const values = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValue([{ id: 'file-1' }]),
+      })
+      mockDbInsert.mockReturnValue({ values } as any)
+
+      const result = await fileService.storeSiteImage('request-1', image)
+
+      const put = vi.mocked(PutObjectCommand).mock.calls[0]?.[0]
+
+      expect(put?.Bucket).toBe('media')
+      expect(put?.Key).toMatch(/^sites\/request-1\/[0-9a-f]{24}\.jpg$/)
+      expect(result.publicUrl).toBe(`https://media.example.com/${put?.Key}`)
+      expect(values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectRequestId: 'request-1',
+          projectId: 'project-1',
+          caption: 'Kitchen',
+        })
+      )
+    })
+
+    it('returns the first copy when an import runs again', async () => {
+      mockDbQuery.findFirst.mockResolvedValue({
+        id: 'file-1',
+        filePath: 'sites/request-1/abc.jpg',
+      } as any)
+
+      await expect(
+        fileService.storeSiteImage('request-1', image)
+      ).resolves.toEqual({
+        fileId: 'file-1',
+        publicUrl: 'https://media.example.com/sites/request-1/abc.jpg',
+      })
+      expect(fetchRemoteImage).not.toHaveBeenCalled()
+    })
+  })
+
   describe('storeProjectRequestImage', () => {
     const options = {
       projectRequestId: 'request-1',

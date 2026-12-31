@@ -52,6 +52,8 @@ NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com  # or your self-hosted URL
 R2_ACCOUNT_ID=your_account_id
 R2_ACCESS_KEY_ID=your_access_key_id
 R2_SECRET_ACCESS_KEY=your_secret_access_key
+R2_MEDIA_BUCKET_NAME= # public bucket for client site photos
+R2_MEDIA_URL=https://media.c0d3ster.com # custom domain on that bucket
 R2_BUCKET_NAME=your_bucket_name
 R2_PUBLIC_URL=your_public_url
 
