@@ -338,30 +338,7 @@ export class ProjectResolver {
   }
 
   @FieldResolver(() => String, { nullable: true })
-  async logo(@Root() parent: ProjectRecord) {
-    if (!parent.logo) return null
-
-    // If it's a public asset path, return as-is
-    if (parent.logo.startsWith('/assets/')) {
-      return parent.logo
-    }
-
-    // If it's an R2 bucket path (contains projects/ or users/), generate presigned URL
-    if (parent.logo.includes('projects/') || parent.logo.includes('users/')) {
-      try {
-        const presignedUrl =
-          await this.fileService.generatePresignedDownloadUrl(parent.logo)
-        return presignedUrl
-      } catch (error) {
-        logger.error('Error generating presigned URL for logo', {
-          error: String(error),
-          logo: parent.logo,
-        })
-        return null
-      }
-    }
-
-    // Fallback: return as-is (could be external URL or other path)
-    return parent.logo
+  logo(@Root() parent: ProjectRecord): Promise<string | undefined> {
+    return this.fileService.getLogoUrl(parent.logo)
   }
 }

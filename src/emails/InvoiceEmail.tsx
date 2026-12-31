@@ -27,8 +27,9 @@ export type InvoiceEmailProps = {
   projectType: ProjectType
   overview?: string
   timeline?: string
-  // An http(s) or cid: address
+  // http(s) or cid: addresses. The logo stands in until there is a site preview.
   sitePreviewUrl?: string
+  logoUrl?: string
   issuedAt: Date
   lineItems: InvoiceEmailLineItem[]
   subtotal: number
@@ -105,6 +106,7 @@ export const InvoiceEmail = ({
   overview,
   timeline,
   sitePreviewUrl,
+  logoUrl,
   issuedAt,
   lineItems,
   subtotal,
@@ -197,6 +199,15 @@ export const InvoiceEmail = ({
           }}
         />
       </div>
+    ) : logoUrl ? (
+      <p style={{ margin: '16px 0', textAlign: 'center' }}>
+        <img
+          src={logoUrl}
+          alt={`${projectName} logo`}
+          width='240'
+          style={{ width: '240px', maxWidth: '100%', height: 'auto' }}
+        />
+      </p>
     ) : null}
 
     <table

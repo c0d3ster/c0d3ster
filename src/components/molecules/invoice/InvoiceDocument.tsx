@@ -17,6 +17,8 @@ type InvoiceDocumentProps = {
   invoice: NonNullable<GetInvoiceQuery['getInvoice']>
 }
 
+const captionClass = 'font-bold text-green-400 print:text-black'
+
 const Detail = ({
   label,
   children,
@@ -51,41 +53,44 @@ const TotalRow = ({
 export const InvoiceDocument = ({
   invoice,
 }: InvoiceDocumentProps): React.ReactElement => {
-  const { projectType, overview, timeline, sitePreviewUrl } =
+  const { projectType, overview, timeline, sitePreviewUrl, logoUrl } =
     invoice.projectDetails
 
   return (
     <article className='invoice-document space-y-8 rounded-lg border border-green-400/40 bg-black/80 p-4 font-mono text-sm text-green-300 sm:p-8 print:space-y-4 print:rounded-none print:border-0 print:bg-white print:p-0 print:text-xs print:text-black'>
-      <div className='grid gap-8 md:grid-cols-2 print:grid-cols-2'>
-        <div className='space-y-6 print:space-y-3'>
-          <div className='flex items-center gap-4'>
-            <p className='text-3xl font-bold text-green-400 print:text-green-700'>
-              {BRAND_NAME}
-            </p>
-            <Image
-              src={LOGO_PATH}
-              alt={`${BRAND_NAME} logo`}
-              width={72}
-              height={72}
-              loading='eager'
-            />
-          </div>
-          <dl className='space-y-3 print:space-y-1.5'>
-            <Detail label='Invoice for'>
-              <p>{invoice.clientName}</p>
-              {invoice.clientEmail !== invoice.clientName && (
-                <p>{invoice.clientEmail}</p>
-              )}
-            </Detail>
-            <Detail label='Project'>{invoice.projectName}</Detail>
-            <Detail label='Type'>{getProjectTypeLabel(projectType)}</Detail>
-            {timeline && <Detail label='Timeline'>{timeline}</Detail>}
-            {overview && <Detail label='Description'>{overview}</Detail>}
-          </dl>
+      {/* Two rows, so the preview image starts level with the first client detail */}
+      <div className='grid gap-x-8 gap-y-6 md:grid-cols-2 print:grid-cols-2 print:gap-y-3'>
+        <div className='flex items-center gap-4'>
+          <p className='text-3xl font-bold text-green-400 print:text-green-700'>
+            {BRAND_NAME}
+          </p>
+          <Image
+            src={LOGO_PATH}
+            alt={`${BRAND_NAME} logo`}
+            width={72}
+            height={72}
+            loading='eager'
+          />
         </div>
 
-        <div className='space-y-4'>
-          <dl className='ml-auto max-w-64 space-y-1'>
+        <div className='flex justify-between gap-6'>
+          {/* Fits beside the logo, so the status never pushes the preview image down */}
+          <div className='flex flex-col items-start justify-between'>
+            <div className='print:hidden'>
+              <InvoiceStatusBadge
+                status={invoice.status}
+                overdue={isInvoiceOverdue(invoice)}
+              />
+            </div>
+            {sitePreviewUrl && (
+              <p
+                className={`${captionClass} mt-auto hidden md:block print:block`}
+              >
+                Site Preview
+              </p>
+            )}
+          </div>
+          <dl className='space-y-1'>
             <TotalRow label='Invoice' amount={invoice.invoiceNumber} />
             <TotalRow
               label='Date'
@@ -97,30 +102,50 @@ export const InvoiceDocument = ({
                 amount={formatCalendarDate(invoice.balanceDueDate)}
               />
             )}
-            <div className='flex justify-end pt-1 print:hidden'>
-              <InvoiceStatusBadge
-                status={invoice.status}
-                overdue={isInvoiceOverdue(invoice)}
-              />
-            </div>
           </dl>
-          {sitePreviewUrl && (
-            <figure className='space-y-2'>
-              <figcaption className='font-bold text-green-400 print:text-black'>
-                Site Preview
-              </figcaption>
-              <Image
-                src={sitePreviewUrl}
-                alt={`Preview of ${invoice.projectName}`}
-                width={960}
-                height={600}
-                loading='eager'
-                unoptimized
-                className='aspect-16/10 w-full border-2 border-green-400/60 object-cover object-top print:border-black'
-              />
-            </figure>
-          )}
         </div>
+
+        <dl className='space-y-3 print:space-y-1.5'>
+          <Detail label='Invoice for'>
+            <p>{invoice.clientName}</p>
+            {invoice.clientEmail !== invoice.clientName && (
+              <p>{invoice.clientEmail}</p>
+            )}
+          </Detail>
+          <Detail label='Project'>{invoice.projectName}</Detail>
+          <Detail label='Type'>{getProjectTypeLabel(projectType)}</Detail>
+          {timeline && <Detail label='Timeline'>{timeline}</Detail>}
+          {overview && <Detail label='Description'>{overview}</Detail>}
+        </dl>
+
+        {!sitePreviewUrl && logoUrl && (
+          <Image
+            src={logoUrl}
+            alt={`${invoice.projectName} logo`}
+            width={480}
+            height={240}
+            loading='eager'
+            unoptimized
+            className='max-h-60 w-full object-contain'
+          />
+        )}
+        {sitePreviewUrl && (
+          <div>
+            {/* On phones the header row is far above, so the caption sits here instead */}
+            <p className={`${captionClass} mb-2 md:hidden print:hidden`}>
+              Site Preview
+            </p>
+            <Image
+              src={sitePreviewUrl}
+              alt={`Preview of ${invoice.projectName}`}
+              width={960}
+              height={600}
+              loading='eager'
+              unoptimized
+              className='aspect-16/10 w-full border-2 border-green-400/60 object-cover object-top print:border-black'
+            />
+          </div>
+        )}
       </div>
 
       {invoice.lineItems.length > 0 && (
