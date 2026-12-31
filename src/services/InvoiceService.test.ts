@@ -5,6 +5,7 @@ import {
   DiscountType,
   InvoiceStatus,
   ProjectFeature,
+  ProjectType,
   SitePlan,
 } from '@/graphql/schema'
 import { db } from '@/libs/DB'
@@ -144,10 +145,15 @@ describe('deriveInvoiceAmounts', () => {
 })
 
 describe('InvoiceService', () => {
-  const service = new InvoiceService()
+  const generatePresignedDownloadUrl = vi.fn()
+  const service = new InvoiceService({ generatePresignedDownloadUrl })
   const mockProject = {
     id: 'project-1',
     clientId: 'client-1',
+    projectName: 'Acme',
+    projectType: ProjectType.Website,
+    requestId: 'request-1',
+    overview: 'A new site',
     features: [ProjectFeature.Database, ProjectFeature.Auth],
   }
   const draftInvoice = {
@@ -644,6 +650,39 @@ describe('InvoiceService', () => {
           clientId: 'client-1',
         })
       ).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } })
+    })
+  })
+
+  describe('getProjectDetails', () => {
+    beforeEach(() => {
+      vi.mocked(db.query.projectRequests.findFirst).mockResolvedValue({
+        timeline: '2 weeks',
+      } as never)
+    })
+
+    it('returns the request details and a link to the site preview', async () => {
+      vi.mocked(db.query.files.findFirst).mockResolvedValue({
+        filePath: 'projects/project-1/preview.png',
+      } as never)
+      generatePresignedDownloadUrl.mockResolvedValue('https://r2.test/preview')
+
+      await expect(service.getProjectDetails('project-1')).resolves.toEqual({
+        projectType: ProjectType.Website,
+        overview: 'A new site',
+        timeline: '2 weeks',
+        sitePreviewUrl: 'https://r2.test/preview',
+      })
+    })
+
+    it('still works when storage is down', async () => {
+      vi.mocked(db.query.files.findFirst).mockResolvedValue({
+        filePath: 'projects/project-1/preview.png',
+      } as never)
+      generatePresignedDownloadUrl.mockRejectedValue(new Error('r2 down'))
+
+      await expect(
+        service.getProjectDetails('project-1')
+      ).resolves.toMatchObject({ sitePreviewUrl: undefined })
     })
   })
 

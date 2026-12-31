@@ -1,9 +1,19 @@
 import * as React from 'react'
 
-import { WEBSITE_URL } from '@/constants'
+import type { ProjectFeature, ProjectType } from '@/graphql/schema'
+
+import {
+  BRAND_NAME,
+  LOGO_PATH,
+  SUPPORT_EMAIL,
+  WEBSITE_URL,
+} from '@/constants'
+import { getLineItemNotes } from '@/libs/featureLabels'
 import { getScheduledPlanStart, getSitePlan } from '@/libs/sitePlans'
+import { getProjectTypeLabel } from '@/validations'
 
 export type InvoiceEmailLineItem = {
+  feature?: ProjectFeature | null
   description: string
   quantity: number
   unitPrice: number
@@ -14,6 +24,12 @@ export type InvoiceEmailProps = {
   clientName: string
   invoiceNumber: string
   projectName: string
+  projectType: ProjectType
+  overview?: string
+  timeline?: string
+  // An http(s) or cid: address
+  sitePreviewUrl?: string
+  issuedAt: Date
   lineItems: InvoiceEmailLineItem[]
   subtotal: number
   discountLabel?: string | null
@@ -34,12 +50,12 @@ export type InvoiceEmailProps = {
 const formatMoney = (amount: number): string =>
   amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
-const formatDate = (date: Date): string =>
+const formatDate = (date: Date, timeZone = 'UTC'): string =>
   date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-    timeZone: 'UTC',
+    timeZone,
   })
 
 const describePlanStart = (startDate?: Date | null): string => {
@@ -49,12 +65,47 @@ const describePlanStart = (startDate?: Date | null): string => {
     : 'The first month is charged with your balance, then it renews every month until cancelled.'
 }
 
-const cell = { padding: '8px', borderBottom: '1px solid #e5e5e5' }
+const GREEN = '#16a34a'
+const cell = { padding: '8px', border: '1px solid #14532d' }
+const amountCell: React.CSSProperties = {
+  ...cell,
+  textAlign: 'right',
+  whiteSpace: 'nowrap',
+  verticalAlign: 'top',
+}
+
+const DetailRow = ({
+  label,
+  value,
+}: {
+  label: string
+  value?: string
+}): React.ReactElement | null =>
+  value ? (
+    <tr>
+      <td
+        style={{
+          padding: '4px 12px 4px 0',
+          fontWeight: 'bold',
+          verticalAlign: 'top',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}:
+      </td>
+      <td style={{ padding: '4px 0', width: '100%' }}>{value}</td>
+    </tr>
+  ) : null
 
 export const InvoiceEmail = ({
   clientName,
   invoiceNumber,
   projectName,
+  projectType,
+  overview,
+  timeline,
+  sitePreviewUrl,
+  issuedAt,
   lineItems,
   subtotal,
   discountLabel,
@@ -78,40 +129,114 @@ export const InvoiceEmail = ({
       margin: '0 auto',
     }}
   >
-    <h1
+    <table
       style={{
-        color: '#16a34a',
-        borderBottom: '2px solid #16a34a',
-        paddingBottom: '10px',
+        width: '100%',
+        backgroundColor: '#000000',
+        borderBottom: `3px solid ${GREEN}`,
+        fontFamily: "'Courier New', monospace",
       }}
     >
-      Invoice {invoiceNumber}
-    </h1>
+      <tbody>
+        <tr>
+          <td style={{ padding: '16px', width: '56px' }}>
+            <img
+              src={`https://www.${WEBSITE_URL}${LOGO_PATH}`}
+              alt=''
+              width='56'
+              height='56'
+            />
+          </td>
+          <td style={{ color: '#4ade80', fontSize: '26px', fontWeight: 'bold' }}>
+            {BRAND_NAME}
+          </td>
+          <td
+            style={{
+              padding: '16px',
+              color: '#86efac',
+              fontSize: '14px',
+              textAlign: 'right',
+            }}
+          >
+            Invoice {invoiceNumber}
+            <br />
+            {/* A moment in time, unlike the due dates, so it needs our own timezone */}
+            {formatDate(issuedAt, 'America/New_York')}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
     <p>Hi {clientName},</p>
     <p>
       Here is your invoice for <strong>{projectName}</strong>.
     </p>
 
-    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+    <table style={{ width: '100%', margin: '16px 0' }}>
+      <tbody>
+        <DetailRow label='Project' value={projectName} />
+        <DetailRow label='Type' value={getProjectTypeLabel(projectType)} />
+        <DetailRow label='Timeline' value={timeline} />
+        <DetailRow label='Description' value={overview} />
+      </tbody>
+    </table>
+
+    {sitePreviewUrl ? (
+      <div style={{ margin: '16px 0' }}>
+        <p style={{ margin: '0 0 8px', fontWeight: 'bold' }}>Site Preview</p>
+        <img
+          src={sitePreviewUrl}
+          alt={`Preview of ${projectName}`}
+          width='596'
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            boxSizing: 'border-box',
+            border: '2px solid #000000',
+          }}
+        />
+      </div>
+    ) : null}
+
+    <table
+      style={{
+        width: '100%',
+        borderCollapse: 'collapse',
+        border: '2px solid #000000',
+      }}
+    >
       <thead>
-        <tr style={{ textAlign: 'left', backgroundColor: '#f5f5f5' }}>
-          <th style={cell}>Item</th>
-          <th style={{ ...cell, textAlign: 'right' }}>Qty</th>
-          <th style={{ ...cell, textAlign: 'right' }}>Price</th>
-          <th style={{ ...cell, textAlign: 'right' }}>Total</th>
+        <tr
+          style={{
+            textAlign: 'left',
+            backgroundColor: GREEN,
+            color: '#ffffff',
+          }}
+        >
+          <th style={cell}>Service</th>
+          <th style={{ ...cell, textAlign: 'right' }}>Rate</th>
+          <th style={amountCell}>Total price</th>
         </tr>
       </thead>
       <tbody>
         {lineItems.map((item, index) => (
           <tr key={index}>
-            <td style={cell}>{item.description}</td>
-            <td style={{ ...cell, textAlign: 'right' }}>{item.quantity}</td>
-            <td style={{ ...cell, textAlign: 'right' }}>
+            <td style={cell}>
+              {item.description}
+              {getLineItemNotes(item) ? (
+                <div
+                  style={{ marginTop: '4px', color: '#555', fontSize: '12px' }}
+                >
+                  {getLineItemNotes(item)}
+                </div>
+              ) : null}
+            </td>
+            <td style={amountCell}>
+              {item.quantity !== 1 ? `${item.quantity} × ` : ''}
               {formatMoney(item.unitPrice)}
             </td>
-            <td style={{ ...cell, textAlign: 'right' }}>
-              {formatMoney(item.total)}
-            </td>
+            <td style={amountCell}>{formatMoney(item.total)}</td>
           </tr>
         ))}
       </tbody>
@@ -184,17 +309,11 @@ export const InvoiceEmail = ({
       </p>
     ) : null}
 
-    <div
-      style={{
-        marginTop: '30px',
-        padding: '15px',
-        backgroundColor: '#f9f9f9',
-        borderRadius: '5px',
-        fontSize: '12px',
-        color: '#666',
-      }}
-    >
-      <p>Sent via {WEBSITE_URL}</p>
-    </div>
+    <p style={{ marginTop: '30px', fontWeight: 'bold' }}>
+      Thank you for choosing {BRAND_NAME}. We look forward to building with you!
+    </p>
+    <p style={{ color: '#666', fontSize: '12px' }}>
+      {WEBSITE_URL} · {SUPPORT_EMAIL}
+    </p>
   </div>
 )

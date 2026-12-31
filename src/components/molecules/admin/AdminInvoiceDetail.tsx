@@ -6,12 +6,10 @@ import { useState } from 'react'
 import { useCancelInvoice, useGetInvoice, useSendInvoice } from '@/apiClients'
 import { InvoiceStatus } from '@/graphql/generated/graphql'
 import { Toast } from '@/libs/Toast'
-import { formatCardDate } from '@/utils'
-import { formatCurrency, isInvoiceOverdue } from '@/utils/Invoice'
+import { formatCurrency } from '@/utils/Invoice'
 
-import { InvoiceLineItemsTable } from '../invoice/InvoiceLineItemsTable'
-import { InvoicePlanSummary } from '../invoice/InvoicePlanSummary'
-import { InvoiceStatusBadge } from '../invoice/InvoiceStatusBadge'
+import { InvoiceDocument } from '../invoice/InvoiceDocument'
+import { PrintInvoiceButton } from '../invoice/PrintInvoiceButton'
 import { CreateInvoiceForm } from './CreateInvoiceForm'
 
 type AdminInvoiceDetailProps = {
@@ -91,56 +89,17 @@ export const AdminInvoiceDetail = ({
   }
 
   return (
-    <div className='mx-auto max-w-3xl space-y-6'>
-      <div className='flex items-start justify-between gap-4 rounded-lg border border-green-400/20 bg-black/60 p-4 font-mono text-sm text-green-300'>
-        <div className='grid flex-1 grid-cols-2 gap-4'>
-          <div>
-            <p className='text-xs text-green-300/60 uppercase'>Client</p>
-            <p>{invoice.clientName}</p>
-            {invoice.clientEmail !== invoice.clientName && (
-              <p>{invoice.clientEmail}</p>
-            )}
-            <p className='mt-2 text-xs text-green-300/60'>
-              Created {formatCardDate(invoice.createdAt)}
-            </p>
-          </div>
-          <div>
-            <p className='text-xs text-green-300/60 uppercase'>Project</p>
-            <p>{invoice.projectName}</p>
-          </div>
-        </div>
-        <InvoiceStatusBadge
-          status={invoice.status}
-          overdue={isInvoiceOverdue(invoice)}
-        />
-      </div>
+    <div className='mx-auto max-w-5xl space-y-6'>
+      <InvoiceDocument invoice={invoice} />
 
-      <InvoiceLineItemsTable lineItems={invoice.lineItems} />
-
-      <div className='space-y-1 text-right font-mono text-sm text-green-300'>
-        <p>Subtotal: {formatCurrency(invoice.subtotal)}</p>
-        {invoice.discountAmount ? (
-          <p>
-            {invoice.discountLabel ?? 'Discount'}: -
-            {formatCurrency(invoice.discountAmount)}
-          </p>
-        ) : null}
-        <p className='text-lg font-bold text-green-400'>
-          Total: {formatCurrency(invoice.totalAmount)}
-        </p>
-        <p>Paid: {formatCurrency(invoice.paidAmount)}</p>
-      </div>
-
-      {invoice.plan && (
-        <InvoicePlanSummary
-          plan={invoice.plan}
-          monthlyPrice={invoice.planMonthlyPrice ?? 0}
-          startDate={invoice.planStartDate}
-          subscription={invoice.subscription}
-        />
-      )}
+      <p className='font-mono text-sm text-green-300'>
+        Paid: {formatCurrency(invoice.paidAmount)}
+        {!invoice.projectDetails.sitePreviewUrl &&
+          ' · No site preview yet. Upload one in the project files.'}
+      </p>
 
       <div className='flex flex-wrap gap-2'>
+        <PrintInvoiceButton />
         {EDITABLE.includes(invoice.status) && (
           <Link href={`/dashboard/invoices/${id}/edit`} className={buttonClass}>
             EDIT

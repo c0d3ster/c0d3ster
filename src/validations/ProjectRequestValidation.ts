@@ -45,14 +45,17 @@ export const projectDescriptionSchema = projectRequestSchema.pick({
 })
 
 // Project type options for the form - automatically generated from enum
-export const projectTypeOptions = Object.values(ProjectType).map((value) => ({
-  value,
-  label: value
+export const getProjectTypeLabel = (value: string): string =>
+  value
     .replace(/_/g, ' ') // Replace underscores with spaces
     .replace(/([A-Z])/g, ' $1') // Add space before capital letters (for camelCase)
-    .replace(/^./, (str) => str.toUpperCase()) // Capitalize first letter
     .replace(/\s+/g, ' ') // Normalize multiple spaces to single space
-    .trim(), // Remove leading/trailing spaces
+    .trim() // Remove leading/trailing spaces
+    .replace(/^./, (str) => str.toUpperCase()) // Capitalize first letter
+
+export const projectTypeOptions = Object.values(ProjectType).map((value) => ({
+  value,
+  label: getProjectTypeLabel(value),
 }))
 
 // Expected output:

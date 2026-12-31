@@ -19,7 +19,7 @@ export const userService = new UserService()
 export const projectRequestService = new ProjectRequestService()
 export const contactService = new ContactService()
 export const projectInferenceService = new ProjectInferenceService()
-export const invoiceService = new InvoiceService()
+export const invoiceService = new InvoiceService(fileService)
 export const subscriptionService = new SubscriptionService()
 export const leadService = new LeadService(
   undefined,

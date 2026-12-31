@@ -7,7 +7,7 @@ import {
   registerEnumType,
 } from 'type-graphql'
 
-import { ProjectFeature } from './project'
+import { ProjectFeature, ProjectType } from './project'
 
 export enum InvoiceStatus {
   Draft = 'draft',
@@ -84,6 +84,23 @@ export class InvoiceSubscription {
 
   @Field(() => Boolean)
   cancelAtPeriodEnd!: boolean
+}
+
+// What the invoice says about the project, from its request details
+@ObjectType('InvoiceProjectDetails')
+export class InvoiceProjectDetails {
+  @Field(() => ProjectType)
+  projectType!: ProjectType
+
+  @Field(() => String, { nullable: true })
+  overview?: string
+
+  @Field(() => String, { nullable: true })
+  timeline?: string
+
+  // Short-lived link to the newest project file uploaded as a site preview
+  @Field(() => String, { nullable: true })
+  sitePreviewUrl?: string
 }
 
 @ObjectType('Invoice')
@@ -190,6 +207,9 @@ export class Invoice {
 
   @Field(() => String)
   clientEmail!: string
+
+  @Field(() => InvoiceProjectDetails)
+  projectDetails!: InvoiceProjectDetails
 }
 
 @InputType('InvoiceLineItemInput')

@@ -45,12 +45,12 @@ export const InvoicePlanSummary = ({
   const { label, description } = getSitePlan(plan)
 
   return (
-    <div className='space-y-2 rounded-lg border border-green-400/20 bg-black/60 p-4 font-mono text-sm text-green-300'>
-      <div className='flex justify-between gap-4 font-bold text-green-400'>
+    <div className='space-y-2 rounded-lg border border-green-400/20 bg-black/60 p-4 font-mono text-sm text-green-300 print:break-inside-avoid print:border-black print:bg-white print:p-3 print:text-xs print:text-black'>
+      <div className='flex justify-between gap-4 font-bold text-green-400 print:text-black'>
         <p>{label}</p>
         <p>{formatCurrency(monthlyPrice)} / month</p>
       </div>
-      <p className='text-green-300/80'>{description}</p>
+      <p className='text-green-300/80 print:text-black'>{description}</p>
       <p>{describeBilling({ startDate, subscription })}</p>
     </div>
   )
