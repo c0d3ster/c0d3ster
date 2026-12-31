@@ -3,6 +3,7 @@
 import { useUser } from '@clerk/nextjs'
 import Image from 'next/image'
 
+import { useResolvedFileUrl } from '@/apiClients/fileApiClient'
 import { useGetMe } from '@/apiClients/userApiClient'
 import { AdminBadge, ClientBadge, DevBadge } from '@/components/atoms'
 import { UserRole } from '@/graphql/generated/graphql'
@@ -11,6 +12,7 @@ import { isAdminRole } from '@/utils'
 export const CompactUserProfile = () => {
   const { user: clerkUser, isLoaded } = useUser()
   const { data: userData, loading: isLoading } = useGetMe()
+  const { url: logoUrl } = useResolvedFileUrl(userData?.me?.logo)
   const userRole = userData?.me?.role
   const isAdmin = isAdminRole(userRole)
   const isDeveloper = userRole === UserRole.Developer
@@ -36,6 +38,9 @@ export const CompactUserProfile = () => {
   return (
     <div className='flex flex-col items-center space-y-3 sm:flex-row sm:items-center sm:space-y-0 sm:space-x-4'>
       {/* Avatar */}
+      {logoUrl ? (
+        <img src={logoUrl} alt='' className='h-12 max-w-32 object-contain' />
+      ) : (
       <div className='relative size-12 overflow-hidden rounded-full border-2 border-green-400/30 sm:size-12'>
         {clerkUser.imageUrl ? (
           <Image
@@ -51,6 +56,7 @@ export const CompactUserProfile = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Name and Email */}
       <div className='min-w-0 flex-1 text-center sm:text-left'>

@@ -56,6 +56,12 @@ export class User {
   @Field(() => String, { nullable: true })
   avatarUrl?: string
 
+  @Field(() => String, {
+    nullable: true,
+    description: "The logo of the client's project, when they have exactly one",
+  })
+  logo?: string
+
   @Field(() => String, { nullable: true })
   createdAt?: string
 

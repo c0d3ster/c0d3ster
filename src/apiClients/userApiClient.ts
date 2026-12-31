@@ -34,6 +34,7 @@ export const GET_ME = gql`
       hourlyRate
       availability
       avatarUrl
+      logo
       createdAt
       updatedAt
     }

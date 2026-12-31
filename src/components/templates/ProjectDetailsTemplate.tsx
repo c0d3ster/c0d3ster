@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import { startTransition, useOptimistic, useState } from 'react'
 import { FaPencilAlt, FaRegStar, FaStar } from 'react-icons/fa'
 
-import type { Project } from '@/graphql/generated/graphql'
+import type { Project, User } from '@/graphql/generated/graphql'
 
 import { useGetMe, useProvisionProjectRepo, useResolvedFileUrl, useUpdateProject } from '@/apiClients'
 import {
+  Avatar,
   BackButton,
   Button,
   ExpandingUnderline,
@@ -33,6 +34,12 @@ import {
 } from '@/utils'
 
 import { CleanPageTemplate } from './CleanPageTemplate'
+
+// The page is public, so it never falls back to an email address
+const getUserLabel = (
+  { firstName, lastName }: User,
+  fallback: string
+): string => [firstName, lastName].filter(Boolean).join(' ') || fallback
 
 type ProjectDetailsTemplateProps = {
   project: Project
@@ -66,6 +73,7 @@ export const ProjectDetailsTemplate = ({
   const { url: resolvedLogoUrl, loading: logoResolving } = useResolvedFileUrl(
     project.logo
   )
+  const { url: clientLogoUrl } = useResolvedFileUrl(project.client?.logo)
   const displayLogo = currentLogoUrl || resolvedLogoUrl
 
   // Check if current user can edit this project (is client, assigned developer, or admin)
@@ -449,14 +457,15 @@ export const ProjectDetailsTemplate = ({
               {/* People + Status */}
               <div className='space-y-4'>
                 <div className='flex items-center gap-3'>
-                  <span className='w-24 font-mono text-xl font-bold text-green-400'>CLIENT</span>
+                  <span className='w-28 shrink-0 font-mono text-xl font-bold text-green-400'>CLIENT</span>
                   {project.client ? (
                     <>
-                      <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-green-400/20 bg-green-400/10 font-mono text-sm text-green-400'>
-                        {(`${project.client.firstName?.[0] ?? ''}${project.client.lastName?.[0] ?? ''}`.toUpperCase() || '?')}
-                      </div>
+                      <Avatar
+                        name={getUserLabel(project.client, project.projectName)}
+                        imageUrl={clientLogoUrl ?? project.client.avatarUrl}
+                      />
                       <span className='font-mono text-base text-green-300'>
-                        {[project.client.firstName, project.client.lastName].filter(Boolean).join(' ') || project.client.email}
+                        {getUserLabel(project.client, project.projectName)}
                       </span>
                     </>
                   ) : (
@@ -468,12 +477,13 @@ export const ProjectDetailsTemplate = ({
                 </div>
                 {project.developer && (
                   <div className='flex items-center gap-3'>
-                    <span className='w-24 font-mono text-xl font-bold text-green-400'>DEVELOPER</span>
-                    <div className='flex size-8 shrink-0 items-center justify-center rounded-full border border-green-400/20 bg-green-400/10 font-mono text-sm text-green-400'>
-                      {(`${project.developer.firstName?.[0] ?? ''}${project.developer.lastName?.[0] ?? ''}`.toUpperCase() || '?')}
-                    </div>
+                    <span className='w-28 shrink-0 font-mono text-xl font-bold text-green-400'>DEVELOPER</span>
+                    <Avatar
+                      name={getUserLabel(project.developer, 'c0d3ster')}
+                      imageUrl={project.developer.avatarUrl}
+                    />
                     <span className='font-mono text-base text-green-300'>
-                      {[project.developer.firstName, project.developer.lastName].filter(Boolean).join(' ') || project.developer.email}
+                      {getUserLabel(project.developer, 'c0d3ster')}
                     </span>
                   </div>
                 )}

@@ -11,6 +11,7 @@ import { Environment } from '@/graphql/schema'
 export const createMockUserService = () => ({
   getCurrentUserWithAuth: vi.fn(),
   getCurrentUserWithVerifiedEmails: vi.fn(),
+  getOnlyProjectLogo: vi.fn(),
   getUserById: vi.fn(),
   getUserByEmail: vi.fn(),
   getUsers: vi.fn(),

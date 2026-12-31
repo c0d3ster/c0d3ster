@@ -79,9 +79,12 @@ export const GET_PROJECT_BY_SLUG = gql`
       requestId
       client {
         ...UserDisplay
+        avatarUrl
+        logo
       }
       developer {
         ...UserDisplay
+        avatarUrl
       }
       collaborators {
         id
