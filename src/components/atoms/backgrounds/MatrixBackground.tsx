@@ -2,6 +2,10 @@
 
 import { useEffect, useRef } from 'react'
 
+// Fired on window when the first glyph falls past the site header, so the header can drop in with it
+export const GLYPHS_PASSED_HEADER_EVENT = 'glyphs-passed-header'
+const HEADER_HEIGHT = 72
+
 export const MatrixBackground = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const mousePositionRef = useRef({ x: 0, y: 0 })
@@ -39,6 +43,7 @@ export const MatrixBackground = () => {
     const columns = Math.floor(canvas.width / fontSize)
     const drops: number[] = []
     const charIndexes: number[] = []
+    let hasPassedHeader = false
     const charsPerColumn = 3 // Multiple characters per column
 
     // Initialize drops with more randomization
@@ -83,6 +88,11 @@ export const MatrixBackground = () => {
               ctx.fillText(char, charX, charY)
 
               drops[i] = drop + 1
+
+              if (!hasPassedHeader && charY >= HEADER_HEIGHT) {
+                hasPassedHeader = true
+                window.dispatchEvent(new Event(GLYPHS_PASSED_HEADER_EVENT))
+              }
 
               // Cycle through the c0d3 sequence
               charIndexes[i] = (charIndex + 1) % chars.length
