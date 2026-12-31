@@ -9,7 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { and, desc, eq, like } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
 import type { FileUploadInput } from '@/graphql/schema'
 import type { FileRecord } from '@/models'
@@ -18,7 +18,7 @@ import { Environment, FilePlacement } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
-import { fetchRemoteImage } from '@/libs/RemoteImage'
+import { detectImageType, fetchRemoteImage } from '@/libs/RemoteImage'
 import { schemas } from '@/models'
 
 // Objects under this prefix live in the public media bucket. Everything else is private.
@@ -27,10 +27,9 @@ const SITE_MEDIA_PREFIX = 'sites/'
 export const isSiteMedia = (key: string): boolean =>
   key.startsWith(SITE_MEDIA_PREFIX)
 
-const shortHash = (value: string | Buffer): string =>
-  createHash('sha256').update(value).digest('hex').slice(0, 16)
+const SAFE_FILE_NAME = /^[\w-][\w.-]*$/
 
-type SiteImage = { url: string; placement: FilePlacement; caption?: string }
+type SiteImage = { fileName: string; buffer: Buffer; caption?: string }
 
 export class FileService {
   private s3Client: S3Client
@@ -488,73 +487,54 @@ export class FileService {
   }
 
   /**
-   * Copy one photo from a client's old site into the public media bucket, as one of the request's
-   * files (or the project's, once it is approved). The key starts with a hash of the source URL, so
-   * running an import again finds the first copy instead of adding another.
+   * Put one photo of a client's site in the public media bucket, as one of the project's files.
+   * The address is always <media url>/sites/<project id>/<file name>, so a site can be pointed at
+   * its photos before they are uploaded. Importing the same photo again changes nothing.
    */
   async storeSiteImage(
-    projectRequestId: string,
-    { url, placement, caption }: SiteImage
-  ): Promise<{ fileId: string; publicUrl: string }> {
-    const prefix = `${SITE_MEDIA_PREFIX}${projectRequestId}/${shortHash(url)}`
-    const toResult = async ({
-      id,
-      filePath,
-    }: FileRecord): Promise<{ fileId: string; publicUrl: string }> => ({
-      fileId: id,
-      publicUrl: await this.generatePresignedDownloadUrl(filePath),
-    })
+    projectId: string,
+    { fileName, buffer, caption }: SiteImage
+  ): Promise<{ added: boolean; publicUrl: string }> {
+    if (!SAFE_FILE_NAME.test(fileName)) {
+      throw new Error('Use only letters, numbers, dots, dashes and underscores')
+    }
+    const { contentType } = await detectImageType(buffer)
+    const key = `${SITE_MEDIA_PREFIX}${projectId}/${fileName}`
+    const publicUrl = await this.generatePresignedDownloadUrl(key)
 
-    const existing = await db.query.files.findFirst({
-      where: like(schemas.files.filePath, `${prefix}-%`),
-    })
-    if (existing) return toResult(existing)
-
-    const image = await fetchRemoteImage(url)
-    // The bytes are part of the key too, so a changed photo never reuses a cached address
-    const extension = image.fileName.split('.').pop()
-    const key = `${prefix}-${shortHash(image.buffer)}.${extension}`
-    await this.uploadFile(key, image.buffer, image.contentType)
-
-    const file = await db.transaction(async (tx) => {
-      // Approval updates this row before it moves the request's files. Waiting for it here means
-      // the photo either gets moved with them or sees the new project.
-      await tx
-        .select({ id: schemas.projectRequests.id })
-        .from(schemas.projectRequests)
-        .where(eq(schemas.projectRequests.id, projectRequestId))
+    const added = await db.transaction(async (tx) => {
+      // One import at a time per project, so a photo is never saved twice
+      const [project] = await tx
+        .select({ id: schemas.projects.id })
+        .from(schemas.projects)
+        .where(eq(schemas.projects.id, projectId))
         .for('update')
+      if (!project) throw new Error('Project not found')
 
-      // An overlapping import may have saved it in the meantime
       const saved = await tx.query.files.findFirst({
-        where: like(schemas.files.filePath, `${prefix}-%`),
+        where: eq(schemas.files.filePath, key),
       })
-      if (saved) return saved
+      if (saved) {
+        if (saved.fileSize === buffer.length) return false
+        // Browsers keep these addresses for a year, so they can't change what they show
+        throw new Error('A different photo already has this name. Rename it.')
+      }
 
-      const project = await tx.query.projects.findFirst({
-        where: eq(schemas.projects.requestId, projectRequestId),
+      await this.uploadFile(key, buffer, contentType)
+      await tx.insert(schemas.files).values({
+        projectId,
+        fileName,
+        originalFileName: fileName,
+        contentType,
+        fileSize: buffer.length,
+        filePath: key,
+        isClientVisible: true,
+        caption,
+        placement: FilePlacement.Gallery,
       })
-      const [created] = await tx
-        .insert(schemas.files)
-        .values({
-          projectRequestId,
-          projectId: project?.id,
-          fileName: image.fileName,
-          originalFileName: image.fileName,
-          contentType: image.contentType,
-          fileSize: image.buffer.length,
-          filePath: key,
-          isClientVisible: true,
-          description: `Copied from ${url}`,
-          caption,
-          placement,
-        })
-        .returning()
-      // No cleanup on failure: a retry writes the same key again
-      if (!created) throw new Error('Failed to save the image file record')
-      return created
+      return true
     })
-    return toResult(file)
+    return { added, publicUrl }
   }
 
   async getProjectRequestFiles(projectRequestId: string): Promise<FileRecord[]> {

@@ -8,11 +8,14 @@ import { Environment, FilePlacement } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
-import { fetchRemoteImage } from '@/libs/RemoteImage'
+import { detectImageType, fetchRemoteImage } from '@/libs/RemoteImage'
 
 import { FileService } from './FileService'
 
-vi.mock('@/libs/RemoteImage', () => ({ fetchRemoteImage: vi.fn() }))
+vi.mock('@/libs/RemoteImage', () => ({
+  detectImageType: vi.fn(),
+  fetchRemoteImage: vi.fn(),
+}))
 
 // Mock AWS SDK
 let mockS3Send: any
@@ -571,9 +574,34 @@ describe('FileService', () => {
 
   describe('storeSiteImage', () => {
     const image = {
-      url: 'https://old.example.com/a.jpg',
-      placement: FilePlacement.Gallery,
+      fileName: 'kitchen-1a2b3c4d.jpg',
+      buffer: Buffer.from('jpg-bytes'),
       caption: 'Kitchen',
+    }
+    const values = vi.fn()
+
+    const mockTransaction = ({
+      project = true,
+      savedSize,
+    }: { project?: boolean; savedSize?: number } = {}): void => {
+      vi.mocked(db.transaction).mockImplementation(async (callback) =>
+        callback({
+          select: () => ({
+            from: () => ({
+              where: () => ({
+                for: async () => (project ? [{ id: 'project-1' }] : []),
+              }),
+            }),
+          }),
+          query: {
+            files: {
+              findFirst: async () =>
+                savedSize === undefined ? undefined : { fileSize: savedSize },
+            },
+          },
+          insert: () => ({ values }),
+        } as any)
+      )
     }
 
     beforeEach(() => {
@@ -581,79 +609,64 @@ describe('FileService', () => {
         R2_MEDIA_BUCKET_NAME: 'media',
         R2_MEDIA_URL: 'https://media.example.com/',
       })
-      vi.mocked(fetchRemoteImage).mockResolvedValue({
-        buffer: Buffer.from('jpg-bytes'),
+      vi.mocked(detectImageType).mockResolvedValue({
         contentType: 'image/jpeg',
-        fileName: 'a.jpg',
+        extension: 'jpg',
       })
       mockS3Send.mockResolvedValue({})
     })
 
-    const values = vi.fn()
-
-    const mockTransaction = (saved?: { id: string; filePath: string }): void => {
-      values.mockImplementation((row: { filePath: string }) => ({
-        returning: async () => [{ id: 'file-1', filePath: row.filePath }],
-      }))
-      vi.mocked(db.transaction).mockImplementation(async (callback) =>
-        callback({
-          select: () => ({
-            from: () => ({ where: () => ({ for: async () => [] }) }),
-          }),
-          query: {
-            files: { findFirst: async () => saved },
-            projects: { findFirst: async () => ({ id: 'project-1' }) },
-          },
-          insert: () => ({ values }),
-        } as any)
-      )
-    }
-
-    it('stores the photo publicly with a permanent link', async () => {
-      mockDbQuery.findFirst.mockResolvedValue(undefined)
+    it('stores the photo publicly at an address known up front', async () => {
       mockTransaction()
 
-      const result = await fileService.storeSiteImage('request-1', image)
+      const result = await fileService.storeSiteImage('project-1', image)
 
-      const put = vi.mocked(PutObjectCommand).mock.calls[0]?.[0]
+      const key = 'sites/project-1/kitchen-1a2b3c4d.jpg'
 
-      expect(put?.Bucket).toBe('media')
-      expect(put?.Key).toMatch(
-        /^sites\/request-1\/[0-9a-f]{16}-[0-9a-f]{16}\.jpg$/
-      )
-      expect(result.publicUrl).toBe(`https://media.example.com/${put?.Key}`)
+      expect(result).toEqual({
+        added: true,
+        publicUrl: `https://media.example.com/${key}`,
+      })
+      expect(vi.mocked(PutObjectCommand).mock.calls[0]?.[0]).toMatchObject({
+        Bucket: 'media',
+        Key: key,
+      })
       expect(values).toHaveBeenCalledWith(
-        expect.objectContaining({
-          projectRequestId: 'request-1',
-          projectId: 'project-1',
-          caption: 'Kitchen',
-        })
+        expect.objectContaining({ projectId: 'project-1', caption: 'Kitchen' })
       )
     })
 
-    it('adds no second row when another import saved the photo first', async () => {
-      mockDbQuery.findFirst.mockResolvedValue(undefined)
-      mockTransaction({ id: 'file-9', filePath: 'sites/request-1/a-b.jpg' })
+    it('changes nothing when the photo is already there', async () => {
+      mockTransaction({ savedSize: image.buffer.length })
 
-      const result = await fileService.storeSiteImage('request-1', image)
+      const { added } = await fileService.storeSiteImage('project-1', image)
 
-      expect(result.fileId).toBe('file-9')
+      expect(added).toBe(false)
+      expect(mockS3Send).not.toHaveBeenCalled()
       expect(values).not.toHaveBeenCalled()
     })
 
-    it('returns the first copy when an import runs again', async () => {
-      mockDbQuery.findFirst.mockResolvedValue({
-        id: 'file-1',
-        filePath: 'sites/request-1/abc.jpg',
-      } as any)
+    it('refuses a different photo with the same name, and unsafe names', async () => {
+      mockTransaction({ savedSize: 1 })
 
       await expect(
-        fileService.storeSiteImage('request-1', image)
-      ).resolves.toEqual({
-        fileId: 'file-1',
-        publicUrl: 'https://media.example.com/sites/request-1/abc.jpg',
-      })
-      expect(fetchRemoteImage).not.toHaveBeenCalled()
+        fileService.storeSiteImage('project-1', image)
+      ).rejects.toThrow('Rename it')
+      await expect(
+        fileService.storeSiteImage('project-1', {
+          ...image,
+          fileName: '../other/a.jpg',
+        })
+      ).rejects.toThrow('Use only letters')
+      expect(mockS3Send).not.toHaveBeenCalled()
+    })
+
+    it('needs a real project', async () => {
+      mockTransaction({ project: false })
+
+      await expect(
+        fileService.storeSiteImage('nope', image)
+      ).rejects.toThrow('Project not found')
     })
   })
 
