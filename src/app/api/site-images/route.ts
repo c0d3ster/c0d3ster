@@ -45,7 +45,10 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
 
   const body = bodySchema.safeParse(await request.json().catch(() => null))
   if (!body.success) return errorResponse(z.prettifyError(body.error), 400)
-  const { projectRequestId, images } = body.data
+  const { projectRequestId } = body.data
+  const images = [
+    ...new Map(body.data.images.map((image) => [image.url, image])).values(),
+  ]
 
   try {
     const projectRequest = await db.query.projectRequests.findFirst({

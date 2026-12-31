@@ -589,22 +589,38 @@ describe('FileService', () => {
       mockS3Send.mockResolvedValue({})
     })
 
+    const values = vi.fn()
+
+    const mockTransaction = (saved?: { id: string; filePath: string }): void => {
+      values.mockImplementation((row: { filePath: string }) => ({
+        returning: async () => [{ id: 'file-1', filePath: row.filePath }],
+      }))
+      vi.mocked(db.transaction).mockImplementation(async (callback) =>
+        callback({
+          select: () => ({
+            from: () => ({ where: () => ({ for: async () => [] }) }),
+          }),
+          query: {
+            files: { findFirst: async () => saved },
+            projects: { findFirst: async () => ({ id: 'project-1' }) },
+          },
+          insert: () => ({ values }),
+        } as any)
+      )
+    }
+
     it('stores the photo publicly with a permanent link', async () => {
       mockDbQuery.findFirst.mockResolvedValue(undefined)
-      vi.mocked(db.query.projects.findFirst).mockResolvedValue({
-        id: 'project-1',
-      } as any)
-      const values = vi.fn().mockReturnValue({
-        returning: vi.fn().mockResolvedValue([{ id: 'file-1' }]),
-      })
-      mockDbInsert.mockReturnValue({ values } as any)
+      mockTransaction()
 
       const result = await fileService.storeSiteImage('request-1', image)
 
       const put = vi.mocked(PutObjectCommand).mock.calls[0]?.[0]
 
       expect(put?.Bucket).toBe('media')
-      expect(put?.Key).toMatch(/^sites\/request-1\/[0-9a-f]{24}\.jpg$/)
+      expect(put?.Key).toMatch(
+        /^sites\/request-1\/[0-9a-f]{16}-[0-9a-f]{16}\.jpg$/
+      )
       expect(result.publicUrl).toBe(`https://media.example.com/${put?.Key}`)
       expect(values).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -613,6 +629,16 @@ describe('FileService', () => {
           caption: 'Kitchen',
         })
       )
+    })
+
+    it('adds no second row when another import saved the photo first', async () => {
+      mockDbQuery.findFirst.mockResolvedValue(undefined)
+      mockTransaction({ id: 'file-9', filePath: 'sites/request-1/a-b.jpg' })
+
+      const result = await fileService.storeSiteImage('request-1', image)
+
+      expect(result.fileId).toBe('file-9')
+      expect(values).not.toHaveBeenCalled()
     })
 
     it('returns the first copy when an import runs again', async () => {
