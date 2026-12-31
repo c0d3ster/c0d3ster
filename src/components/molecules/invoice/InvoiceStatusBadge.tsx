@@ -31,7 +31,7 @@ export const InvoiceStatusBadge = ({
   overdue = false,
 }: InvoiceStatusBadgeProps): React.ReactElement => (
   <span
-    className={`rounded border px-3 py-1 font-mono text-xs font-bold whitespace-nowrap uppercase ${overdue ? OVERDUE_STYLE : STATUS_STYLES[status]}`}
+    className={`rounded border px-3 py-1 font-mono text-xs font-bold whitespace-nowrap uppercase print:border-black print:bg-white print:text-black ${overdue ? OVERDUE_STYLE : STATUS_STYLES[status]}`}
   >
     {overdue ? 'overdue' : STATUS_LABELS[status]}
   </span>
