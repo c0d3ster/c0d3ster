@@ -13,6 +13,7 @@ type ProjectFileItem = GetProjectFilesQuery['projectFiles'][number]
 
 type ProjectFilesListProps = {
   files: ReadonlyArray<ProjectFileItem>
+  isAdmin?: boolean
   onAddClick: () => void
   onDeletedAction: () => void
 }
@@ -24,8 +25,13 @@ const PAGE_SIZE = 23
 const isImageFile = (file: ProjectFileItem) =>
   file.contentType?.startsWith('image/') ?? false
 
+// Photos in the public media bucket, which the client's live site loads
+const isSitePhoto = ({ downloadUrl }: ProjectFileItem): boolean =>
+  Boolean(downloadUrl && new URL(downloadUrl).pathname.startsWith('/sites/'))
+
 export const ProjectFilesList = ({
   files,
+  isAdmin = false,
   onAddClick,
   onDeletedAction,
 }: ProjectFilesListProps) => {
@@ -41,6 +47,10 @@ export const ProjectFilesList = ({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const visibleFiles = files.slice(0, visibleCount)
   const remaining = files.length - visibleFiles.length
+
+  // The server refuses these too
+  const canDelete = (file: ProjectFileItem): boolean =>
+    isAdmin || !isSitePhoto(file)
 
   const handleConfirmDelete = async () => {
     if (!fileToDelete) return
@@ -94,6 +104,7 @@ export const ProjectFilesList = ({
               )}
             </button>
 
+            {canDelete(file) && (
             <button
               type='button'
               onClick={(event) => {
@@ -106,6 +117,7 @@ export const ProjectFilesList = ({
             >
               <FaTrash className='size-3' />
             </button>
+            )}
           </div>
         ))}
       </div>
@@ -138,6 +150,7 @@ export const ProjectFilesList = ({
                   sizes='90vw'
                   className='size-auto max-h-[60vh] max-w-full object-contain'
                 />
+                {canDelete(selectedFile) && (
                 <button
                   type='button'
                   onClick={() => setFileToDelete(selectedFile)}
@@ -147,6 +160,7 @@ export const ProjectFilesList = ({
                 >
                   <FaTrash className='size-4' />
                 </button>
+                )}
               </div>
             </div>
           ) : (

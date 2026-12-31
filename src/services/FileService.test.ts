@@ -1,6 +1,7 @@
 import { PutObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -579,11 +580,17 @@ describe('FileService', () => {
       caption: 'Kitchen',
     }
     const values = vi.fn()
+    const set = vi.fn()
+    const sameHash = `sha256:${createHash('sha256').update(image.buffer).digest('hex')}`
 
     const mockTransaction = ({
       project = true,
-      savedSize,
-    }: { project?: boolean; savedSize?: number } = {}): void => {
+      saved,
+    }: {
+      project?: boolean
+      saved?: { description: string; caption?: string }
+    } = {}): void => {
+      set.mockReturnValue({ where: async () => undefined })
       vi.mocked(db.transaction).mockImplementation(async (callback) =>
         callback({
           select: () => ({
@@ -595,11 +602,11 @@ describe('FileService', () => {
           }),
           query: {
             files: {
-              findFirst: async () =>
-                savedSize === undefined ? undefined : { fileSize: savedSize },
+              findFirst: async () => saved,
             },
           },
           insert: () => ({ values }),
+          update: () => ({ set }),
         } as any)
       )
     }
@@ -636,18 +643,19 @@ describe('FileService', () => {
       )
     })
 
-    it('changes nothing when the photo is already there', async () => {
-      mockTransaction({ savedSize: image.buffer.length })
+    it('only updates the caption when the photo is already there', async () => {
+      mockTransaction({ saved: { description: sameHash, caption: 'Old' } })
 
       const { added } = await fileService.storeSiteImage('project-1', image)
 
       expect(added).toBe(false)
+      expect(set).toHaveBeenCalledWith({ caption: 'Kitchen' })
       expect(mockS3Send).not.toHaveBeenCalled()
       expect(values).not.toHaveBeenCalled()
     })
 
     it('refuses a different photo with the same name, and unsafe names', async () => {
-      mockTransaction({ savedSize: 1 })
+      mockTransaction({ saved: { description: 'sha256:other' } })
 
       await expect(
         fileService.storeSiteImage('project-1', image)

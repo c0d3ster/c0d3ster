@@ -10,6 +10,7 @@ import { ProjectFileUpload } from './ProjectFileUpload'
 
 type ProjectFilesPanelProps = {
   projectId: string
+  isAdmin: boolean
   // An upload or delete can change the site preview or logo shown on the page
   onChangedAction: () => void
 }
@@ -18,6 +19,7 @@ type ProjectFilesPanelProps = {
 // over a hundred.
 export const ProjectFilesPanel = ({
   projectId,
+  isAdmin,
   onChangedAction,
 }: ProjectFilesPanelProps): React.ReactElement => {
   const { data, loading, error, refetch } = useGetProjectFiles(projectId)
@@ -62,6 +64,7 @@ export const ProjectFilesPanel = ({
             <div className='max-h-[65vh] overflow-y-auto'>
               <ProjectFilesList
                 files={files}
+                isAdmin={isAdmin}
                 onAddClick={() => setShowUpload(true)}
                 onDeletedAction={handleChanged}
               />

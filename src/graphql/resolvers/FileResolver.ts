@@ -640,7 +640,13 @@ export class FileResolver {
     if (!(await this.canDownload(file, currentUser))) {
       throw new Error('Access denied')
     }
-    return await this.fileService.generatePresignedDownloadUrl(file.key)
+    try {
+      return await this.fileService.generatePresignedDownloadUrl(file.key)
+    } catch (error) {
+      // One unreachable file must not hide the rest of the list
+      logger.error('Could not create a download link', { key: file.key, error })
+      return null
+    }
   }
 
   // A request's file is its claimed owner's; a file with neither (e.g. a lead asset) is admin-only

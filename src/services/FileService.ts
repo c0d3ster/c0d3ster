@@ -9,7 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { and, desc, eq, like } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import type { FileUploadInput } from '@/graphql/schema'
 import type { FileRecord } from '@/models'
@@ -299,21 +299,24 @@ export class FileService {
   }
 
   // The public bucket is checked per use, since most of the app works without it
-  private getMedia(): { bucket: string; url: string } {
-    const { R2_MEDIA_BUCKET_NAME: bucket, R2_MEDIA_URL: url } = Env
-    if (!bucket || !url) {
-      throw new Error('R2_MEDIA_BUCKET_NAME and R2_MEDIA_URL are required')
+  private bucketFor(key: string): string {
+    if (!isSiteMedia(key)) return this.bucketName
+    if (!Env.R2_MEDIA_BUCKET_NAME) {
+      throw new Error('R2_MEDIA_BUCKET_NAME is required for site photos')
     }
-    return { bucket, url: url.replace(/\/+$/, '') }
+    return Env.R2_MEDIA_BUCKET_NAME
   }
 
-  private bucketFor(key: string): string {
-    return isSiteMedia(key) ? this.getMedia().bucket : this.bucketName
+  private publicUrl(key: string): string {
+    if (!Env.R2_MEDIA_URL) {
+      throw new Error('R2_MEDIA_URL is required for site photos')
+    }
+    return `${Env.R2_MEDIA_URL.replace(/\/+$/, '')}/${key}`
   }
 
   // Site photos have permanent public links. Everything else gets a link that expires.
   async generatePresignedDownloadUrl(key: string): Promise<string> {
-    if (isSiteMedia(key)) return `${this.getMedia().url}/${key}`
+    if (isSiteMedia(key)) return this.publicUrl(key)
     const command = new GetObjectCommand({
       Bucket: this.bucketName,
       Key: key,
@@ -343,10 +346,8 @@ export class FileService {
       Body: fileBuffer,
       ContentType: contentType,
       Metadata: metadata,
-      // Site photo keys are never reused for different bytes
-      ...(isSiteMedia(key) && {
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
+      // A day, so a deleted or replaced photo doesn't linger for visitors
+      ...(isSiteMedia(key) && { CacheControl: 'public, max-age=86400' }),
     })
 
     await this.s3Client.send(command)
@@ -499,10 +500,9 @@ export class FileService {
       throw new Error('Use only letters, numbers, dots, dashes and underscores')
     }
     const { contentType } = await detectImageType(buffer)
-    const key = `${SITE_MEDIA_PREFIX}${projectId}/${fileName}`
-    const publicUrl = await this.generatePresignedDownloadUrl(key)
+    const contentHash = `sha256:${createHash('sha256').update(buffer).digest('hex')}`
 
-    const added = await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
       // One import at a time per project, so a photo is never saved twice
       const [project] = await tx
         .select({ id: schemas.projects.id })
@@ -510,31 +510,42 @@ export class FileService {
         .where(eq(schemas.projects.id, projectId))
         .for('update')
       if (!project) throw new Error('Project not found')
+      const key = `${SITE_MEDIA_PREFIX}${project.id}/${fileName}`
+      const publicUrl = this.publicUrl(key)
 
       const saved = await tx.query.files.findFirst({
         where: eq(schemas.files.filePath, key),
       })
       if (saved) {
-        if (saved.fileSize === buffer.length) return false
-        // Browsers keep these addresses for a year, so they can't change what they show
-        throw new Error('A different photo already has this name. Rename it.')
+        if (saved.description !== contentHash) {
+          throw new Error('A different photo already has this name. Rename it.')
+        }
+        if (caption && caption !== saved.caption) {
+          await tx
+            .update(schemas.files)
+            .set({ caption })
+            .where(eq(schemas.files.id, saved.id))
+        }
+        return { added: false, publicUrl }
       }
 
-      await this.uploadFile(key, buffer, contentType)
+      // The row goes first: if the upload fails it rolls back, so no public photo is left
+      // without a record
       await tx.insert(schemas.files).values({
-        projectId,
+        projectId: project.id,
         fileName,
         originalFileName: fileName,
         contentType,
         fileSize: buffer.length,
         filePath: key,
         isClientVisible: true,
+        description: contentHash,
         caption,
         placement: FilePlacement.Gallery,
       })
-      return true
+      await this.uploadFile(key, buffer, contentType)
+      return { added: true, publicUrl }
     })
-    return { added, publicUrl }
   }
 
   async getProjectRequestFiles(projectRequestId: string): Promise<FileRecord[]> {

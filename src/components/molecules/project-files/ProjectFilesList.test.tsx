@@ -154,6 +154,21 @@ describe('ProjectFilesList', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('lets only admins delete a photo the live site uses', () => {
+    const file = createMockFile({
+      contentType: 'image/jpeg',
+      downloadUrl: 'https://media.example.com/sites/p1/a.jpg',
+    })
+    const props = { files: [file] as any, onAddClick: vi.fn(), onDeletedAction: vi.fn() }
+    const { rerender } = render(<ProjectFilesList {...props} />)
+
+    expect(screen.queryByTitle('Delete file')).not.toBeInTheDocument()
+
+    rerender(<ProjectFilesList {...props} isAdmin />)
+
+    expect(screen.getByTitle('Delete file')).toBeInTheDocument()
+  })
+
   it('asks for confirmation before deleting a file', () => {
     const file = createMockFile()
 

@@ -68,8 +68,9 @@ const main = async (): Promise<void> => {
       failures.push(
         `${fileName}: ${error instanceof Error ? error.message : String(error)}`
       )
-      // The rest would fail the same way
-      if (index === 0) break
+      // The same error three times in a row is the setup, not the photos
+      const lastThree = failures.slice(-3).map((line) => line.split(': ')[1])
+      if (lastThree.length === 3 && new Set(lastThree).size === 1) break
     }
     if ((index + 1) % 10 === 0) console.log(`${index + 1}/${photos.length}`)
   }
