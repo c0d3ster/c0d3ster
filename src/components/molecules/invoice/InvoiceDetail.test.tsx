@@ -132,6 +132,33 @@ describe('InvoiceDetail', () => {
     ).toBe(true)
   })
 
+  it('keeps the same image link when a poll signs it again', () => {
+    const src = 'https://r2.test/preview?sig='
+    mockInvoice({
+      projectDetails: { ...baseInvoice.projectDetails, sitePreviewUrl: `${src}1` },
+    })
+    const { rerender } = render(<InvoiceDetail id='inv-1' />)
+    mockInvoice({
+      projectDetails: { ...baseInvoice.projectDetails, sitePreviewUrl: `${src}2` },
+    })
+    rerender(<InvoiceDetail id='inv-1' />)
+
+    const sources = screen
+      .getAllByTestId('next-image')
+      .map((image) => image.dataset.src)
+
+    expect(sources).toContain(`${src}1`)
+    expect(sources).not.toContain(`${src}2`)
+  })
+
+  it('prints what has been paid and what is left', () => {
+    mockInvoice({ status: InvoiceStatus.PartiallyPaid, paidAmount: 450 })
+    render(<InvoiceDetail id='inv-1' />)
+
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+    expect(screen.getByText('-$450.00')).toBeInTheDocument()
+  })
+
   it('marks a sent invoice as viewed on first load', () => {
     mockInvoice()
     render(<InvoiceDetail id='inv-1' />)

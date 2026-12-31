@@ -23,9 +23,16 @@ const input = {
   invoiceUrl: 'https://example.com/invoices/1',
 }
 
+const fetchMock = vi.fn()
+
+const sent = (): { attachments?: { filename: string }[]; react: unknown } =>
+  send.mock.calls[0]?.[0]
+
 beforeEach(() => {
   vi.stubEnv('RESEND_API_KEY', 're_test')
   vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://www.example.com')
+  vi.stubGlobal('fetch', fetchMock)
+  fetchMock.mockImplementation(async () => new Response('image'))
   send.mockResolvedValue({ error: null })
 })
 
@@ -36,25 +43,40 @@ it('embeds the site preview over the logo', async () => {
     logoUrl: '/assets/logo.png',
   })
 
-  expect(send.mock.calls[0]?.[0].attachments).toEqual([
-    {
-      path: 'https://r2.test/projects/1/preview.png?sig=abc',
+  expect(sent().attachments).toEqual([
+    expect.objectContaining({
       filename: 'preview.png',
       contentId: 'project-image',
-    },
+    }),
   ])
 })
 
 it('falls back to a logo stored on our own site', async () => {
   await sendInvoiceEmail({ ...input, logoUrl: '/assets/logo.png' })
 
-  expect(send.mock.calls[0]?.[0].attachments[0].path).toBe(
+  expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
     'https://www.example.com/assets/logo.png'
   )
+  expect(sent().attachments?.[0]?.filename).toBe('logo.png')
 })
 
-it('sends without an attachment when there is no image', async () => {
-  await sendInvoiceEmail(input)
+it('uses the logo when the preview is missing from storage', async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
 
-  expect(send.mock.calls[0]?.[0].attachments).toBeUndefined()
+  await sendInvoiceEmail({
+    ...input,
+    sitePreviewUrl: 'https://r2.test/gone.png',
+    logoUrl: '/assets/logo.png',
+  })
+
+  expect(sent().attachments?.[0]?.filename).toBe('logo.png')
+})
+
+it('still sends when no image can be loaded', async () => {
+  fetchMock.mockRejectedValue(new Error('offline'))
+
+  await sendInvoiceEmail({ ...input, logoUrl: '/assets/logo.png' })
+
+  expect(send).toHaveBeenCalledOnce()
+  expect(sent().attachments).toBeUndefined()
 })

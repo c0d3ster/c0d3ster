@@ -1,10 +1,12 @@
 'use client'
 
 import Image from 'next/image'
+import { useState } from 'react'
 
 import type { GetInvoiceQuery } from '@/graphql/generated/graphql'
 
 import { BRAND_NAME, LOGO_PATH, SUPPORT_EMAIL, WEBSITE_URL } from '@/constants'
+import { InvoiceStatus } from '@/graphql/generated/graphql'
 import { formatCalendarDate, formatCardDate } from '@/utils'
 import { formatCurrency, isInvoiceOverdue } from '@/utils/Invoice'
 import { getProjectTypeLabel } from '@/validations'
@@ -15,6 +17,24 @@ import { InvoiceStatusBadge } from './InvoiceStatusBadge'
 
 type InvoiceDocumentProps = {
   invoice: NonNullable<GetInvoiceQuery['getInvoice']>
+}
+
+// Waiting on payment is the normal state of a printed invoice, so only print the others
+const UNPRINTED_STATUSES: InvoiceStatus[] = [
+  InvoiceStatus.Sent,
+  InvoiceStatus.Viewed,
+]
+
+const withoutQuery = (url?: string | null): string | undefined =>
+  url?.split('?')[0]
+
+// Every refetch signs the same image again. Keeping the first link stops the picture from
+// downloading again each time the page polls for a payment.
+const useStableUrl = (url?: string | null): string | null | undefined => {
+  const [stableUrl, setStableUrl] = useState(url)
+  if (withoutQuery(url) === withoutQuery(stableUrl)) return stableUrl
+  setStableUrl(url)
+  return url
 }
 
 const captionClass = 'font-bold text-green-400 print:text-black'
@@ -53,8 +73,10 @@ const TotalRow = ({
 export const InvoiceDocument = ({
   invoice,
 }: InvoiceDocumentProps): React.ReactElement => {
-  const { projectType, overview, timeline, sitePreviewUrl, logoUrl } =
-    invoice.projectDetails
+  const { projectType, overview, timeline } = invoice.projectDetails
+  const sitePreviewUrl = useStableUrl(invoice.projectDetails.sitePreviewUrl)
+  const logoUrl = useStableUrl(invoice.projectDetails.logoUrl)
+  const balance = Math.max(invoice.totalAmount - invoice.paidAmount, 0)
 
   return (
     <article className='invoice-document space-y-8 rounded-lg border border-green-400/40 bg-black/80 p-4 font-mono text-sm text-green-300 sm:p-8 print:space-y-4 print:rounded-none print:border-0 print:bg-white print:p-0 print:text-xs print:text-black'>
@@ -76,7 +98,13 @@ export const InvoiceDocument = ({
         <div className='flex justify-between gap-6'>
           {/* Fits beside the logo, so the status never pushes the preview image down */}
           <div className='flex flex-col items-start justify-between'>
-            <div className='print:hidden'>
+            <div
+              className={
+                UNPRINTED_STATUSES.includes(invoice.status)
+                  ? 'print:hidden'
+                  : undefined
+              }
+            >
               <InvoiceStatusBadge
                 status={invoice.status}
                 overdue={isInvoiceOverdue(invoice)}
@@ -176,6 +204,25 @@ export const InvoiceDocument = ({
               amount={formatCurrency(invoice.totalAmount)}
             />
           </div>
+          {invoice.paidAmount > 0 && (
+            <>
+              <TotalRow
+                label='Paid'
+                amount={`-${formatCurrency(invoice.paidAmount)}`}
+              />
+              <TotalRow label='Balance' amount={formatCurrency(balance)} />
+            </>
+          )}
+          {invoice.paidAmount === 0 && invoice.depositAmount > 0 && (
+            <TotalRow
+              label={
+                invoice.depositDueDate
+                  ? `Deposit due ${formatCalendarDate(invoice.depositDueDate)}`
+                  : 'Deposit due'
+              }
+              amount={formatCurrency(invoice.depositAmount)}
+            />
+          )}
         </dl>
         {(invoice.notes || invoice.paymentInstructions) && (
           <div className='space-y-2 text-xs whitespace-pre-line italic'>
