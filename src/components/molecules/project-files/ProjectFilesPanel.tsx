@@ -25,6 +25,12 @@ export const ProjectFilesPanel = ({
   const [showUpload, setShowUpload] = useState(false)
   const files = data?.projectFiles
 
+  // Download links expire after an hour, and the page may have been open longer
+  const handleOpen = (): void => {
+    void refetch()
+    setShowFiles(true)
+  }
+
   const handleChanged = (): void => {
     void refetch()
     onChangedAction()
@@ -32,7 +38,7 @@ export const ProjectFilesPanel = ({
 
   return (
     <>
-      <Button size='md' onClick={() => setShowFiles(true)}>
+      <Button size='md' onClick={handleOpen}>
         {files ? `FILES & PHOTOS (${files.length})` : 'FILES & PHOTOS'}
       </Button>
 

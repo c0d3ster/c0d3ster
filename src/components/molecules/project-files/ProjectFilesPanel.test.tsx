@@ -88,4 +88,30 @@ describe('ProjectFilesPanel', () => {
 
     expect(screen.getAllByText('UPLOAD FILE')).toHaveLength(1)
   })
+
+  it('closes only the top window on Escape, and asks for fresh links on open', () => {
+    const refetch = vi.fn()
+    mockUseGetProjectFiles.mockReturnValue({
+      data: { projectFiles: [] },
+      loading: false,
+      error: undefined,
+      refetch,
+    } as any)
+
+    openFiles()
+
+    expect(refetch).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload file' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(screen.queryByText('UPLOAD FILE')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', { name: 'FILES & PHOTOS' })
+    ).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })
