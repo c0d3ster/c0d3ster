@@ -14,7 +14,7 @@ vi.mock('@/apiClients', () => ({
 const mockUseGetProjectFiles = vi.mocked(useGetProjectFiles)
 
 const openFiles = (): void => {
-  render(<ProjectFilesPanel projectId='project-1' onChangedAction={vi.fn()} />)
+  render(<ProjectFilesPanel projectId='project-1' isAdmin={false} onChangedAction={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: /files & photos/i }))
 }
 
