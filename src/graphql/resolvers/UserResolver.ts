@@ -145,6 +145,11 @@ export class UserResolver {
     }
   }
 
+  @FieldResolver(() => String, { nullable: true })
+  async logo(@Root() parent: User) {
+    return await this.userService.getOnlyProjectLogo(parent.id)
+  }
+
   @FieldResolver(() => [String], { nullable: true })
   skills(@Root() parent: User) {
     if (!parent.skills) return null

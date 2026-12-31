@@ -13,6 +13,16 @@ import { schemas } from '@/models'
 import { isAdminRole, isDeveloperOrHigherRole } from '@/utils'
 
 export class UserService {
+  /** With several projects there is no single logo that stands for the client, so it returns null */
+  async getOnlyProjectLogo(userId: string): Promise<string | null> {
+    const projects = await db.query.projects.findMany({
+      where: eq(schemas.projects.clientId, userId),
+      columns: { logo: true },
+      limit: 2,
+    })
+    return projects.length === 1 ? (projects[0]?.logo ?? null) : null
+  }
+
   async getCurrentUserWithAuth() {
     const { userId } = await auth()
     if (!userId) {

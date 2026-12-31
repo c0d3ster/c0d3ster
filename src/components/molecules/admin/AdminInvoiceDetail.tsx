@@ -98,8 +98,8 @@ export const AdminInvoiceDetail = ({
           ' · No site preview yet, so the logo shows instead. Upload one in the project files.'}
       </p>
 
-      <div className='flex flex-wrap gap-2'>
-        <PrintInvoiceButton />
+      <div className='flex flex-wrap items-center gap-2'>
+        <PrintInvoiceButton size='sm' />
         {EDITABLE.includes(invoice.status) && (
           <Link href={`/dashboard/invoices/${id}/edit`} className={buttonClass}>
             EDIT

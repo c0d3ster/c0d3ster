@@ -35,6 +35,27 @@ export class ProjectResolver {
     private fileService: FileService
   ) {}
 
+  /** Project pages are public, so prices and contact details are only for staff and the people on the project */
+  private async canSeePrivateDetails(project: ProjectRecord): Promise<boolean> {
+    try {
+      const viewer = await this.userService.getCurrentUserWithAuth()
+      return (
+        isDeveloperOrHigherRole(viewer.role) ||
+        viewer.id === project.clientId ||
+        viewer.id === project.developerId
+      )
+    } catch {
+      // Signed out
+      return false
+    }
+  }
+
+  private async getProjectUser(project: ProjectRecord, userId: string) {
+    const user = await this.userService.getUserById(userId)
+    if (!user || (await this.canSeePrivateDetails(project))) return user
+    return { ...user, email: '' }
+  }
+
   @Query(() => [Project])
   async projects(
     @Arg('filter', () => ProjectFilter, { nullable: true })
@@ -186,18 +207,19 @@ export class ProjectResolver {
   @FieldResolver(() => User, { nullable: true })
   async client(@Root() parent: ProjectRecord) {
     if (!parent.clientId) return null
-    return await this.userService.getUserById(parent.clientId)
+    return await this.getProjectUser(parent, parent.clientId)
   }
 
   @FieldResolver(() => User, { nullable: true })
   async developer(@Root() parent: ProjectRecord) {
     if (!parent.developerId) return null
-    return await this.userService.getUserById(parent.developerId)
+    return await this.getProjectUser(parent, parent.developerId)
   }
 
   @FieldResolver(() => ProjectRequest, { nullable: true })
   async projectRequest(@Root() parent: ProjectRecord) {
-    if (!parent.requestId) return null
+    if (!parent.requestId || !(await this.canSeePrivateDetails(parent)))
+      return null
     return await this.projectService.getProjectRequestById(parent.requestId)
   }
 
@@ -235,6 +257,12 @@ export class ProjectResolver {
     // TODO: Implement collaborators functionality
     // For now, always return empty array
     return []
+  }
+
+  @FieldResolver(() => Number, { nullable: true })
+  async budget(@Root() parent: ProjectRecord) {
+    if (parent.budget === null) return null
+    return (await this.canSeePrivateDetails(parent)) ? parent.budget : null
   }
 
   @FieldResolver(() => String, { nullable: true })

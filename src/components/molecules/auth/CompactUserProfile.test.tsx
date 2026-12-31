@@ -25,6 +25,13 @@ vi.mock('@/apiClients/userApiClient', async () => {
   }
 })
 
+vi.mock('@/apiClients/fileApiClient', () => ({
+  useResolvedFileUrl: (key?: string | null) => ({
+    url: key ? `https://files.test/${key}` : undefined,
+    loading: false,
+  }),
+}))
+
 // Mock utils
 vi.mock('@/utils', () => ({
   isAdminRole: (role: string) => role === UserRole.Admin,
@@ -278,5 +285,28 @@ describe('CompactUserProfile', () => {
 
     expect(screen.getByText('Clerk User')).toBeInTheDocument()
     expect(screen.getByText('clerk@example.com')).toBeInTheDocument()
+  })
+
+  it('shows the client\'s project logo instead of their account picture', () => {
+    mockUser.mockReturnValue({
+      user: {
+        imageUrl: 'https://example.com/avatar.jpg',
+        emailAddresses: [{ emailAddress: 'paul@example.com' }],
+      },
+      isLoaded: true,
+    })
+    mockGetMe.mockReturnValue({
+      data: {
+        me: { firstName: 'Paul', role: UserRole.Client, logo: 'rogue.png' },
+      },
+      loading: false,
+    })
+
+    const { container } = render(<CompactUserProfile />)
+
+    expect(container.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://files.test/rogue.png'
+    )
   })
 })

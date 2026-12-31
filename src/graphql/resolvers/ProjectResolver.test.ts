@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ProjectRecord } from '@/models'
+
 import { SUPPORT_EMAIL } from '@/constants'
 import { ProjectResolver } from '@/graphql/resolvers/ProjectResolver'
 import { createMockUser } from '@/tests/mocks/auth'
@@ -9,6 +11,7 @@ import {
   createMockProjectService,
   createMockUserService,
 } from '@/tests/mocks/services'
+import { isDeveloperOrHigherRole } from '@/utils'
 
 // Mock utils
 vi.mock('@/utils', () => ({
@@ -250,12 +253,73 @@ describe('ProjectResolver', () => {
   })
 
   describe('Field Resolvers', () => {
+    describe('private details', () => {
+      const project = {
+        ...createMockProject(),
+        clientId: 'client-1',
+        developerId: 'dev-1',
+        requestId: 'request-1',
+        budget: 700,
+      } as unknown as ProjectRecord
+
+      const read = async () => ({
+        budget: await projectResolver.budget(project),
+        email: (await projectResolver.client(project))?.email,
+        request: await projectResolver.projectRequest(project),
+      })
+
+      beforeEach(() => {
+        mockUserService.getUserById.mockResolvedValue(
+          createMockUser({ id: 'client-1', email: 'paul@example.com' })
+        )
+        mockProjectService.getProjectRequestById.mockResolvedValue({
+          id: 'request-1',
+        })
+      })
+
+      it('are hidden from signed-out visitors and other clients', async () => {
+        const hidden = { budget: null, email: '', request: null }
+        mockUserService.getCurrentUserWithAuth.mockRejectedValue(
+          new Error('Unauthorized')
+        )
+
+        expect(await read()).toEqual(hidden)
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+          createMockUser({ id: 'someone-else' })
+        )
+
+        expect(await read()).toEqual(hidden)
+      })
+
+      it('are shown to the client and to staff', async () => {
+        const shown = {
+          budget: 700,
+          email: 'paul@example.com',
+          request: { id: 'request-1' },
+        }
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+          createMockUser({ id: 'client-1' })
+        )
+
+        expect(await read()).toEqual(shown)
+
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(
+          createMockUser({ id: 'admin', role: 'admin' })
+        )
+        vi.mocked(isDeveloperOrHigherRole).mockReturnValueOnce(true).mockReturnValueOnce(true).mockReturnValueOnce(true)
+
+        expect(await read()).toEqual(shown)
+      })
+    })
+
     describe('client', () => {
       it('should return client user when clientId is present', async () => {
         const project = { ...createMockProject(), clientId: 'client-1' }
         const clientUser = createMockUser({ id: 'client-1' })
 
         mockUserService.getUserById.mockResolvedValue(clientUser)
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(clientUser)
 
         const result = await projectResolver.client(project as any)
 
@@ -279,6 +343,7 @@ describe('ProjectResolver', () => {
         const developerUser = createMockUser({ id: 'developer-1' })
 
         mockUserService.getUserById.mockResolvedValue(developerUser)
+        mockUserService.getCurrentUserWithAuth.mockResolvedValue(developerUser)
 
         const result = await projectResolver.developer(project as any)
 

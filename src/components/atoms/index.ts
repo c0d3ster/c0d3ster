@@ -1,4 +1,5 @@
 export * from './animations'
+export * from './avatar'
 export * from './backgrounds'
 export * from './badges'
 export * from './controls'
