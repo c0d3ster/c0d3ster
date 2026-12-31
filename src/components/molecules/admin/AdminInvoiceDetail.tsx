@@ -10,6 +10,7 @@ import { formatCardDate } from '@/utils'
 import { formatCurrency, isInvoiceOverdue } from '@/utils/Invoice'
 
 import { InvoiceLineItemsTable } from '../invoice/InvoiceLineItemsTable'
+import { InvoicePlanSummary } from '../invoice/InvoicePlanSummary'
 import { InvoiceStatusBadge } from '../invoice/InvoiceStatusBadge'
 import { CreateInvoiceForm } from './CreateInvoiceForm'
 
@@ -129,6 +130,15 @@ export const AdminInvoiceDetail = ({
         </p>
         <p>Paid: {formatCurrency(invoice.paidAmount)}</p>
       </div>
+
+      {invoice.plan && (
+        <InvoicePlanSummary
+          plan={invoice.plan}
+          monthlyPrice={invoice.planMonthlyPrice ?? 0}
+          startDate={invoice.planStartDate}
+          subscription={invoice.subscription}
+        />
+      )}
 
       <div className='flex flex-wrap gap-2'>
         {EDITABLE.includes(invoice.status) && (

@@ -18,6 +18,12 @@ export enum InvoiceStatus {
   Cancelled = 'cancelled',
 }
 
+export enum SitePlan {
+  Hosted = 'hosted',
+  Maintained = 'maintained',
+  Managed = 'managed',
+}
+
 export enum DiscountType {
   Percentage = 'percentage',
   Flat = 'flat',
@@ -26,6 +32,11 @@ export enum DiscountType {
 registerEnumType(InvoiceStatus, {
   name: 'InvoiceStatus',
   description: 'Status of an invoice',
+})
+
+registerEnumType(SitePlan, {
+  name: 'SitePlan',
+  description: 'Monthly plan that keeps a delivered site running',
 })
 
 registerEnumType(DiscountType, {
@@ -59,6 +70,20 @@ export class InvoiceLineItem {
 
   @Field(() => Int)
   sortOrder!: number
+}
+
+// The Stripe subscription started by paying an invoice that has a plan
+@ObjectType('InvoiceSubscription')
+export class InvoiceSubscription {
+  // Stripe's status string, e.g. trialing, active, past_due, canceled
+  @Field(() => String)
+  status!: string
+
+  @Field(() => String, { nullable: true })
+  currentPeriodEnd?: string
+
+  @Field(() => Boolean)
+  cancelAtPeriodEnd!: boolean
 }
 
 @ObjectType('Invoice')
@@ -123,6 +148,20 @@ export class Invoice {
 
   @Field(() => String, { nullable: true })
   paymentInstructions?: string
+
+  // Monthly plan billed through Stripe on top of totalAmount
+  @Field(() => SitePlan, { nullable: true })
+  plan?: SitePlan
+
+  @Field(() => Number, { nullable: true })
+  planMonthlyPrice?: number
+
+  @Field(() => String, { nullable: true })
+  planStartDate?: string
+
+  // Null until the client checks out
+  @Field(() => InvoiceSubscription, { nullable: true })
+  subscription?: InvoiceSubscription
 
   @Field(() => String, { nullable: true })
   sentAt?: string
@@ -203,6 +242,17 @@ export class CreateInvoiceInput {
 
   @Field(() => String, { nullable: true })
   paymentInstructions?: string
+
+  @Field(() => SitePlan, { nullable: true })
+  plan?: SitePlan
+
+  // Omit to use the plan's standard price
+  @Field(() => Number, { nullable: true })
+  planMonthlyPrice?: number
+
+  // Omit to start the plan when the balance is paid
+  @Field(() => String, { nullable: true })
+  planStartDate?: string
 }
 
 @InputType('UpdateInvoiceInput')
@@ -238,6 +288,16 @@ export class UpdateInvoiceInput {
 
   @Field(() => String, { nullable: true })
   paymentInstructions?: string
+
+  // Explicit null removes the plan
+  @Field(() => SitePlan, { nullable: true })
+  plan?: SitePlan | null
+
+  @Field(() => Number, { nullable: true })
+  planMonthlyPrice?: number
+
+  @Field(() => String, { nullable: true })
+  planStartDate?: string | null
 }
 
 @ObjectType('InvoiceDashboardSummary')

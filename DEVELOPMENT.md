@@ -57,7 +57,7 @@ R2_PUBLIC_URL=your_public_url
 
 # Payments (Stripe)
 STRIPE_SECRET_KEY=your_stripe_secret_key
-STRIPE_WEBHOOK_SECRET=your_stripe_webhook_signing_secret
+STRIPE_WEBHOOK_SECRET=your_stripe_webhook_signing_secret   # events: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted
 
 # Email (Resend)
 RESEND_API_KEY=your_resend_api_key

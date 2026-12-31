@@ -11,6 +11,7 @@ import {
   projectInferenceService,
   projectRequestService,
   projectService,
+  subscriptionService,
   userService,
 } from '@/services'
 
@@ -86,7 +87,11 @@ async function createSchema(): Promise<GraphQLSchema> {
               projectRequestService
             )
           if (someClass === InvoiceResolver)
-            return new InvoiceResolver(invoiceService, userService)
+            return new InvoiceResolver(
+              invoiceService,
+              userService,
+              subscriptionService
+            )
           if (someClass === LeadResolver)
             return new LeadResolver(leadService, userService)
           if (someClass === ContactResolver)

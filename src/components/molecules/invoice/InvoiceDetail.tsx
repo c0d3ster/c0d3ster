@@ -10,6 +10,7 @@ import {
 } from '@/apiClients/invoiceApiClient'
 import { BRAND_NAME, SUPPORT_EMAIL } from '@/constants'
 import { InvoiceStatus } from '@/graphql/generated/graphql'
+import { getScheduledPlanStart } from '@/libs/sitePlans'
 import { formatCardDate } from '@/utils'
 import {
   formatCurrency,
@@ -18,7 +19,9 @@ import {
 } from '@/utils/Invoice'
 
 import { InvoiceLineItemsTable } from './InvoiceLineItemsTable'
+import { InvoicePlanSummary } from './InvoicePlanSummary'
 import { InvoiceStatusBadge } from './InvoiceStatusBadge'
+import { ManageBillingButton } from './ManageBillingButton'
 import { PayInvoiceButton } from './PayInvoiceButton'
 
 type InvoiceDetailProps = {
@@ -39,11 +42,13 @@ export const InvoiceDetail = ({
   const { data, loading, error, startPolling, stopPolling } = useGetInvoice(id)
   const [markViewed] = useMarkInvoiceViewed()
   const viewedRequested = useRef(false)
-  const initialPaid = useRef<number | null>(null)
+  const initialPayment = useRef<string | null>(null)
 
   const invoice = data?.getInvoice
   const status = invoice?.status
-  const paidAmount = invoice?.paidAmount
+  // A waived build is paid with $0, so watch the paid status as well as the amount
+  const payment =
+    invoice && `${invoice.paidAmount}:${status === InvoiceStatus.Paid}`
 
   // First load of a sent invoice flips it to viewed
   useEffect(() => {
@@ -55,9 +60,9 @@ export const InvoiceDetail = ({
   }, [status, id, markViewed])
 
   useEffect(() => {
-    if (!returnedFromStripe || paidAmount === undefined) return
-    initialPaid.current ??= paidAmount
-    if (paidAmount > initialPaid.current) {
+    if (!returnedFromStripe || payment === undefined) return
+    initialPayment.current ??= payment
+    if (payment !== initialPayment.current) {
       stopPolling()
       return
     }
@@ -67,7 +72,7 @@ export const InvoiceDetail = ({
       clearTimeout(timeout)
       stopPolling()
     }
-  }, [returnedFromStripe, paidAmount, startPolling, stopPolling])
+  }, [returnedFromStripe, payment, startPolling, stopPolling])
 
   if (loading && !invoice) {
     return (
@@ -92,7 +97,11 @@ export const InvoiceDetail = ({
   }
 
   const balance = Math.max(invoice.totalAmount - invoice.paidAmount, 0)
-  const payable = isInvoicePayable(invoice.status) && balance > 0
+  const { plan, planMonthlyPrice, planStartDate, subscription } = invoice
+  const payable =
+    isInvoicePayable(invoice.status) && (balance > 0 || Boolean(plan))
+  const firstMonth =
+    plan && !getScheduledPlanStart(planStartDate) ? (planMonthlyPrice ?? 0) : 0
   const depositAvailable =
     payable && invoice.paidAmount === 0 && invoice.depositAmount > 0
 
@@ -166,6 +175,15 @@ export const InvoiceDetail = ({
         </dl>
       </div>
 
+      {plan && (
+        <InvoicePlanSummary
+          plan={plan}
+          monthlyPrice={planMonthlyPrice ?? 0}
+          startDate={planStartDate}
+          subscription={subscription}
+        />
+      )}
+
       <div className='space-y-3 rounded-lg border border-green-400/20 bg-black/60 p-4 font-mono text-sm text-green-300'>
         {depositAvailable && (
           <p>
@@ -195,9 +213,13 @@ export const InvoiceDetail = ({
             <PayInvoiceButton
               invoiceId={invoice.id}
               mode='balance'
-              amount={balance}
+              amount={balance + firstMonth}
+              label={plan ? 'PAY & START PLAN' : undefined}
             />
           </div>
+        )}
+        {subscription && subscription.status !== 'canceled' && (
+          <ManageBillingButton invoiceId={invoice.id} />
         )}
       </div>
     </div>

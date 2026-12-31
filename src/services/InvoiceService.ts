@@ -1,21 +1,28 @@
-import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, like, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 
 import type {
   CreateInvoiceInput,
   InvoiceLineItemInput,
-  ProjectFeature,
   UpdateInvoiceInput,
 } from '@/graphql/schema'
 import type { InvoiceLineItemRecord, InvoiceRecord } from '@/models'
 
 import { sendInvoiceEmail } from '@/emails'
-import { DiscountType, InvoiceStatus } from '@/graphql/schema'
+import {
+  DiscountType,
+  InvoiceStatus,
+  ProjectFeature,
+  SitePlan,
+} from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { featurePricing } from '@/libs/featurePricing'
 import { logger } from '@/libs/Logger'
+import { getSitePlan } from '@/libs/sitePlans'
 import { schemas } from '@/models'
 import { getBaseUrl } from '@/utils/Env'
+
+import { findLiveSubscription } from './SubscriptionService'
 
 export type InvoiceParties = {
   projectName: string
@@ -222,6 +229,35 @@ const assertLineItems = (lineItems: InvoiceLineItemInput[]): void => {
   }
 }
 
+type InvoicePlan = Pick<
+  InvoiceRecord,
+  'plan' | 'planMonthlyPrice' | 'planStartDate'
+>
+
+const NO_PLAN: InvoicePlan = {
+  plan: null,
+  planMonthlyPrice: null,
+  planStartDate: null,
+}
+
+const assertPlan = async (
+  { plan, planMonthlyPrice }: InvoicePlan,
+  depositPercent: number | null | undefined,
+  projectId: string
+): Promise<void> => {
+  if (!plan) return
+  if (!planMonthlyPrice || planMonthlyPrice < 1) {
+    throw badInput('The monthly plan price must be at least $1')
+  }
+  // The balance checkout is what starts the plan, so there has to be one
+  if (depositPercent === 100) {
+    throw badInput('An invoice with a monthly plan cannot take a 100% deposit')
+  }
+  if (await findLiveSubscription(projectId)) {
+    throw badInput('This project already has an active monthly plan')
+  }
+}
+
 const toDate = (value: string | null | undefined): Date | null =>
   value ? new Date(value) : null
 
@@ -240,6 +276,8 @@ const lineItemsFromFeatures = (
   features: ProjectFeature[] | null
 ): NormalizedLineItem[] =>
   (features ?? []).flatMap((feature) => {
+    // Upkeep is billed monthly through a site plan, never as a one-time item
+    if (feature === ProjectFeature.MaintenanceRetainer) return []
     const pricing = featurePricing[feature]
     if (!pricing) return []
     return [
@@ -330,6 +368,22 @@ export class InvoiceService {
       })
     }
     return lineItemsFromFeatures(project.features)
+  }
+
+  // New sites start on Hosted unless the project already has a plan, or one waiting to be paid
+  async getSuggestedPlan(projectId: string): Promise<SitePlan | null> {
+    if (await findLiveSubscription(projectId)) return null
+    const pending = await db.query.invoices.findFirst({
+      where: and(
+        eq(schemas.invoices.projectId, projectId),
+        isNotNull(schemas.invoices.plan),
+        inArray(schemas.invoices.status, [
+          InvoiceStatus.Draft,
+          ...OPEN_STATUSES,
+        ])
+      ),
+    })
+    return pending ? null : SitePlan.Hosted
   }
 
   async cancelInvoice(id: string): Promise<InvoiceDetail> {
@@ -427,6 +481,15 @@ export class InvoiceService {
       taxRate,
     })
     const hasDiscount = Boolean(input.discountType)
+    const plan: InvoicePlan = input.plan
+      ? {
+          plan: input.plan,
+          planMonthlyPrice:
+            input.planMonthlyPrice ?? getSitePlan(input.plan).monthlyPrice,
+          planStartDate: toDate(input.planStartDate),
+        }
+      : NO_PLAN
+    await assertPlan(plan, input.depositPercent, project.id)
 
     try {
       const invoiceId = await db.transaction(async (tx) => {
@@ -447,6 +510,7 @@ export class InvoiceService {
             discountLabel: hasDiscount ? (input.discountLabel ?? null) : null,
             taxRate,
             totalAmount: totals.totalAmount,
+            ...plan,
             notes: input.notes ?? null,
             paymentInstructions: input.paymentInstructions ?? null,
           })
@@ -516,14 +580,34 @@ export class InvoiceService {
       taxRate,
     })
 
+    const depositPercent =
+      input.depositPercent === undefined
+        ? existing.depositPercent
+        : input.depositPercent
+    const nextPlan = input.plan === undefined ? existing.plan : input.plan
+    // Switching plans without a price falls back to the new plan's standard price
+    const keptPrice =
+      nextPlan === existing.plan ? existing.planMonthlyPrice : null
+    const plan: InvoicePlan = nextPlan
+      ? {
+          plan: nextPlan,
+          planMonthlyPrice:
+            input.planMonthlyPrice ??
+            keptPrice ??
+            getSitePlan(nextPlan).monthlyPrice,
+          planStartDate:
+            input.planStartDate === undefined
+              ? existing.planStartDate
+              : toDate(input.planStartDate),
+        }
+      : NO_PLAN
+    await assertPlan(plan, depositPercent, existing.projectId)
+
     await db.transaction(async (tx) => {
       await tx
         .update(schemas.invoices)
         .set({
-          depositPercent:
-            input.depositPercent === undefined
-              ? existing.depositPercent
-              : input.depositPercent,
+          depositPercent,
           depositDueDate:
             input.depositDueDate === undefined
               ? existing.depositDueDate
@@ -537,6 +621,7 @@ export class InvoiceService {
           discountLabel,
           taxRate,
           totalAmount: totals.totalAmount,
+          ...plan,
           notes: input.notes ?? existing.notes,
           paymentInstructions:
             input.paymentInstructions ?? existing.paymentInstructions,
@@ -564,7 +649,7 @@ export class InvoiceService {
     const existing = await this.requireInvoice(id)
     assertTransition(existing.status, InvoiceStatus.Sent)
 
-    if (existing.lineItems.length === 0) {
+    if (existing.lineItems.length === 0 && !existing.plan) {
       throw new GraphQLError('Cannot send an invoice with no line items', {
         extensions: { code: 'INVALID_STATE' },
       })
@@ -607,6 +692,9 @@ export class InvoiceService {
           : null,
         depositDueDate: existing.depositDueDate,
         balanceDueDate: existing.balanceDueDate,
+        plan: existing.plan,
+        planMonthlyPrice: existing.planMonthlyPrice,
+        planStartDate: existing.planStartDate,
         notes: existing.notes,
         paymentInstructions: existing.paymentInstructions,
         invoiceUrl: `${getBaseUrl()}/dashboard/invoices/${id}`,

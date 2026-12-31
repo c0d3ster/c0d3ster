@@ -8,6 +8,7 @@ import {
   ProjectPriority,
   ProjectStatus,
   ProjectType,
+  SitePlan,
   UserRole,
 } from '@/graphql/schema'
 
@@ -57,6 +58,10 @@ export const invoiceStatusEnum = pgEnum(
 export const discountTypeEnum = pgEnum(
   'discount_type',
   Object.values(DiscountType) as [DiscountType, ...DiscountType[]]
+)
+export const sitePlanEnum = pgEnum(
+  'site_plan',
+  Object.values(SitePlan) as [SitePlan, ...SitePlan[]]
 )
 
 // Lead-related enums - derived from GraphQL schema

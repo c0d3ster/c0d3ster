@@ -20,13 +20,13 @@ vi.mock('@/apiClients', () => ({
   useSendInvoice: () => [sendInvoice],
 }))
 
-// project -> items -> discount -> terms -> preview
+// project -> items -> plan -> discount -> terms -> preview
 const goToPreview = async (): Promise<void> => {
   fireEvent.change(screen.getByLabelText('Project'), {
     target: { value: 'p1' },
   })
   await waitFor(() => expect(loadSuggestions).toHaveBeenCalled())
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     fireEvent.click(await screen.findByText('NEXT'))
   }
 }
@@ -44,6 +44,7 @@ describe('CreateInvoiceForm', () => {
             unitPrice: 550,
           },
         ],
+        suggestedInvoicePlan: 'Hosted',
       },
     })
     createInvoice.mockResolvedValue({
@@ -64,6 +65,7 @@ describe('CreateInvoiceForm', () => {
       target: { value: 'p1' },
     })
     await waitFor(() => expect(loadSuggestions).toHaveBeenCalled())
+    fireEvent.click(await screen.findByText('NEXT'))
     fireEvent.click(await screen.findByText('NEXT'))
     fireEvent.click(await screen.findByText('NEXT'))
 
@@ -89,6 +91,7 @@ describe('CreateInvoiceForm', () => {
     await goToPreview()
 
     expect(await screen.findByText('Total: $550.00')).toBeInTheDocument()
+    expect(screen.getByText('$20.00 / month')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('SAVE DRAFT'))
 
@@ -99,6 +102,8 @@ describe('CreateInvoiceForm', () => {
     expect(createInvoice.mock.calls[0]?.[0].variables.input).toMatchObject({
       projectId: 'p1',
       lineItems: [{ description: 'Database', unitPrice: 550 }],
+      plan: 'Hosted',
+      planMonthlyPrice: 20,
     })
     expect(sendInvoice).not.toHaveBeenCalled()
   })

@@ -125,6 +125,8 @@ vi.mock('drizzle-orm', () => ({
   gte: vi.fn(),
   lte: vi.fn(),
   exists: vi.fn(),
+  notInArray: vi.fn(),
+  isNotNull: vi.fn(),
   inArray: vi.fn(),
   like: vi.fn(),
   pgEnum: vi.fn(),
@@ -187,6 +189,9 @@ vi.mock('@/libs/DB', () => ({
       },
       invoiceLineItems: {
         findMany: vi.fn(),
+      },
+      projectSubscriptions: {
+        findFirst: vi.fn(),
       },
     },
     insert: vi.fn(),

@@ -79,6 +79,14 @@ export const GET_INVOICE = gql`
       paidAmount
       notes
       paymentInstructions
+      plan
+      planMonthlyPrice
+      planStartDate
+      subscription {
+        status
+        currentPeriodEnd
+        cancelAtPeriodEnd
+      }
       sentAt
       paidAt
       createdAt
@@ -165,6 +173,7 @@ export const SUGGESTED_INVOICE_LINE_ITEMS = gql`
       quantity
       unitPrice
     }
+    suggestedInvoicePlan(projectId: $projectId)
   }
 `
 
