@@ -67,6 +67,7 @@ export const GET_INVOICE = gql`
         overview
         timeline
         sitePreviewUrl
+        logoUrl
       }
       invoiceNumber
       status

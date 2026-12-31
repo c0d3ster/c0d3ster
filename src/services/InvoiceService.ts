@@ -12,7 +12,6 @@ import type { InvoiceLineItemRecord, InvoiceRecord } from '@/models'
 import { sendInvoiceEmail } from '@/emails'
 import {
   DiscountType,
-  FilePlacement,
   InvoiceStatus,
   ProjectFeature,
   SitePlan,
@@ -322,7 +321,10 @@ const isOverdue = (
 
 export class InvoiceService {
   constructor(
-    private fileService: Pick<FileService, 'generatePresignedDownloadUrl'>
+    private fileService: Pick<
+      FileService,
+      'getLogoUrl' | 'getSitePreviewUrl'
+    >
   ) {}
 
   // Admin list. `overdueOnly` uses the date-based overdue check.
@@ -463,43 +465,21 @@ export class InvoiceService {
         extensions: { code: 'NOT_FOUND' },
       })
     }
-    const [request, sitePreviewUrl] = await Promise.all([
+    const [request, sitePreviewUrl, logoUrl] = await Promise.all([
       project.requestId
         ? db.query.projectRequests.findFirst({
             where: eq(schemas.projectRequests.id, project.requestId),
           })
         : undefined,
-      this.getSitePreviewUrl(projectId),
+      this.fileService.getSitePreviewUrl(projectId),
+      this.fileService.getLogoUrl(project.logo),
     ])
     return {
       projectType: project.projectType,
       overview: project.overview ?? undefined,
       timeline: request?.timeline ?? undefined,
       sitePreviewUrl,
-    }
-  }
-
-  // The invoice still works without its picture, so a storage problem only hides it
-  private async getSitePreviewUrl(
-    projectId: string
-  ): Promise<string | undefined> {
-    try {
-      const preview = await db.query.files.findFirst({
-        where: and(
-          eq(schemas.files.projectId, projectId),
-          eq(schemas.files.placement, FilePlacement.SitePreview),
-          eq(schemas.files.isClientVisible, true),
-          like(schemas.files.contentType, 'image/%')
-        ),
-        orderBy: [desc(schemas.files.createdAt)],
-      })
-      if (!preview) return undefined
-      return await this.fileService.generatePresignedDownloadUrl(
-        preview.filePath
-      )
-    } catch (error) {
-      logger.error('Could not load the site preview', { projectId, error })
-      return undefined
+      logoUrl,
     }
   }
 

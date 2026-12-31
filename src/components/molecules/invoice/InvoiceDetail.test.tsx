@@ -33,6 +33,7 @@ const baseInvoice = {
     overview: 'A client portal',
     timeline: '2 months',
     sitePreviewUrl: 'https://r2.test/preview' as string | null,
+    logoUrl: '/client-logo.png' as string | null,
   },
   invoiceNumber: 'INV-2026-001',
   status: InvoiceStatus.Sent,
@@ -110,16 +111,25 @@ describe('InvoiceDetail', () => {
     expect(screen.getByText('Web App')).toBeInTheDocument()
     expect(screen.getByText('A client portal')).toBeInTheDocument()
     expect(screen.getByText('2 months')).toBeInTheDocument()
-    expect(screen.getByText('Site Preview')).toBeInTheDocument()
+    expect(
+      screen
+        .getAllByTestId('next-image')
+        .some((image) => image.dataset.src === 'https://r2.test/preview')
+    ).toBe(true)
   })
 
-  it('leaves the preview frame out until there is an image', () => {
+  it('shows the client logo, without the caption, until there is a preview', () => {
     mockInvoice({
       projectDetails: { ...baseInvoice.projectDetails, sitePreviewUrl: null },
     })
     render(<InvoiceDetail id='inv-1' />)
 
     expect(screen.queryByText('Site Preview')).not.toBeInTheDocument()
+    expect(
+      screen
+        .getAllByTestId('next-image')
+        .some((image) => image.dataset.src === '/client-logo.png')
+    ).toBe(true)
   })
 
   it('marks a sent invoice as viewed on first load', () => {

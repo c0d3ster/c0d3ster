@@ -95,7 +95,7 @@ export const AdminInvoiceDetail = ({
       <p className='font-mono text-sm text-green-300'>
         Paid: {formatCurrency(invoice.paidAmount)}
         {!invoice.projectDetails.sitePreviewUrl &&
-          ' · No site preview yet. Upload one in the project files.'}
+          ' · No site preview yet, so the logo shows instead. Upload one in the project files.'}
       </p>
 
       <div className='flex flex-wrap gap-2'>

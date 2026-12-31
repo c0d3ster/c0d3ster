@@ -7,14 +7,14 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, like } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 
-import type { FilePlacement, FileUploadInput } from '@/graphql/schema'
+import type { FileUploadInput } from '@/graphql/schema'
 import type { FileRecord } from '@/models'
 
-import { Environment } from '@/graphql/schema'
+import { Environment, FilePlacement } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
@@ -502,7 +502,45 @@ export class FileService {
   async getProjectFiles(projectId: string) {
     return await db.query.files.findMany({
       where: eq(schemas.files.projectId, projectId),
+      orderBy: [desc(schemas.files.createdAt)],
     })
+  }
+
+  // A project's logo is a public asset path, an R2 key or an outside URL
+  async getLogoUrl(logo: string | null): Promise<string | undefined> {
+    if (!logo) return undefined
+    const isR2Key =
+      !logo.startsWith('/assets/') &&
+      (logo.includes('projects/') || logo.includes('users/'))
+    if (!isR2Key) return logo
+
+    try {
+      return await this.generatePresignedDownloadUrl(logo)
+    } catch (error) {
+      logger.error('Error generating presigned URL for logo', { error, logo })
+      return undefined
+    }
+  }
+
+  // The newest screenshot of the client's site. Pages and invoices work without it, so a
+  // storage problem only hides it.
+  async getSitePreviewUrl(projectId: string): Promise<string | undefined> {
+    try {
+      const preview = await db.query.files.findFirst({
+        where: and(
+          eq(schemas.files.projectId, projectId),
+          eq(schemas.files.placement, FilePlacement.SitePreview),
+          eq(schemas.files.isClientVisible, true),
+          like(schemas.files.contentType, 'image/%')
+        ),
+        orderBy: [desc(schemas.files.createdAt)],
+      })
+      if (!preview) return undefined
+      return await this.generatePresignedDownloadUrl(preview.filePath)
+    } catch (error) {
+      logger.error('Could not load the site preview', { projectId, error })
+      return undefined
+    }
   }
 
   async deleteProjectFileRecord(projectFileId: string) {

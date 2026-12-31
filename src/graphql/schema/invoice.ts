@@ -101,6 +101,10 @@ export class InvoiceProjectDetails {
   // Short-lived link to the newest project file uploaded as a site preview
   @Field(() => String, { nullable: true })
   sitePreviewUrl?: string
+
+  // Stands in until there is a site preview
+  @Field(() => String, { nullable: true })
+  logoUrl?: string
 }
 
 @ObjectType('Invoice')

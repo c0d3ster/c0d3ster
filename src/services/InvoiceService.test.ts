@@ -145,8 +145,9 @@ describe('deriveInvoiceAmounts', () => {
 })
 
 describe('InvoiceService', () => {
-  const generatePresignedDownloadUrl = vi.fn()
-  const service = new InvoiceService({ generatePresignedDownloadUrl })
+  const getSitePreviewUrl = vi.fn()
+  const getLogoUrl = vi.fn()
+  const service = new InvoiceService({ getSitePreviewUrl, getLogoUrl })
   const mockProject = {
     id: 'project-1',
     clientId: 'client-1',
@@ -661,28 +662,16 @@ describe('InvoiceService', () => {
     })
 
     it('returns the request details and a link to the site preview', async () => {
-      vi.mocked(db.query.files.findFirst).mockResolvedValue({
-        filePath: 'projects/project-1/preview.png',
-      } as never)
-      generatePresignedDownloadUrl.mockResolvedValue('https://r2.test/preview')
+      getSitePreviewUrl.mockResolvedValue('https://r2.test/preview')
+      getLogoUrl.mockResolvedValue('/assets/logo.png')
 
       await expect(service.getProjectDetails('project-1')).resolves.toEqual({
         projectType: ProjectType.Website,
         overview: 'A new site',
         timeline: '2 weeks',
         sitePreviewUrl: 'https://r2.test/preview',
+        logoUrl: '/assets/logo.png',
       })
-    })
-
-    it('still works when storage is down', async () => {
-      vi.mocked(db.query.files.findFirst).mockResolvedValue({
-        filePath: 'projects/project-1/preview.png',
-      } as never)
-      generatePresignedDownloadUrl.mockRejectedValue(new Error('r2 down'))
-
-      await expect(
-        service.getProjectDetails('project-1')
-      ).resolves.toMatchObject({ sitePreviewUrl: undefined })
     })
   })
 

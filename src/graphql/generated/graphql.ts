@@ -256,6 +256,7 @@ export type InvoiceLineItemInput = {
 
 export type InvoiceProjectDetails = {
   readonly __typename?: 'InvoiceProjectDetails';
+  readonly logoUrl?: Maybe<Scalars['String']['output']>;
   readonly overview?: Maybe<Scalars['String']['output']>;
   readonly projectType: ProjectType;
   readonly sitePreviewUrl?: Maybe<Scalars['String']['output']>;
@@ -1179,7 +1180,7 @@ export type GetInvoiceQueryVariables = Exact<{
 }>;
 
 
-export type GetInvoiceQuery = { readonly __typename?: 'Query', readonly getInvoice?: { readonly __typename?: 'Invoice', readonly id: string, readonly projectId: string, readonly projectName: string, readonly clientName: string, readonly clientEmail: string, readonly invoiceNumber: string, readonly status: InvoiceStatus, readonly depositPercent?: number | null, readonly depositAmount: number, readonly depositDueDate?: string | null, readonly balanceDueDate?: string | null, readonly subtotal: number, readonly discountType?: DiscountType | null, readonly discountValue?: number | null, readonly discountLabel?: string | null, readonly discountAmount?: number | null, readonly taxRate: number, readonly taxAmount: number, readonly totalAmount: number, readonly paidAmount: number, readonly notes?: string | null, readonly paymentInstructions?: string | null, readonly plan?: SitePlan | null, readonly planMonthlyPrice?: number | null, readonly planStartDate?: string | null, readonly sentAt?: string | null, readonly paidAt?: string | null, readonly createdAt: string, readonly projectDetails: { readonly __typename?: 'InvoiceProjectDetails', readonly projectType: ProjectType, readonly overview?: string | null, readonly timeline?: string | null, readonly sitePreviewUrl?: string | null }, readonly subscription?: { readonly __typename?: 'InvoiceSubscription', readonly status: string, readonly currentPeriodEnd?: string | null, readonly cancelAtPeriodEnd: boolean } | null, readonly lineItems: ReadonlyArray<{ readonly __typename?: 'InvoiceLineItem', readonly id: string, readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number, readonly total: number, readonly sortOrder: number }> } | null };
+export type GetInvoiceQuery = { readonly __typename?: 'Query', readonly getInvoice?: { readonly __typename?: 'Invoice', readonly id: string, readonly projectId: string, readonly projectName: string, readonly clientName: string, readonly clientEmail: string, readonly invoiceNumber: string, readonly status: InvoiceStatus, readonly depositPercent?: number | null, readonly depositAmount: number, readonly depositDueDate?: string | null, readonly balanceDueDate?: string | null, readonly subtotal: number, readonly discountType?: DiscountType | null, readonly discountValue?: number | null, readonly discountLabel?: string | null, readonly discountAmount?: number | null, readonly taxRate: number, readonly taxAmount: number, readonly totalAmount: number, readonly paidAmount: number, readonly notes?: string | null, readonly paymentInstructions?: string | null, readonly plan?: SitePlan | null, readonly planMonthlyPrice?: number | null, readonly planStartDate?: string | null, readonly sentAt?: string | null, readonly paidAt?: string | null, readonly createdAt: string, readonly projectDetails: { readonly __typename?: 'InvoiceProjectDetails', readonly projectType: ProjectType, readonly overview?: string | null, readonly timeline?: string | null, readonly sitePreviewUrl?: string | null, readonly logoUrl?: string | null }, readonly subscription?: { readonly __typename?: 'InvoiceSubscription', readonly status: string, readonly currentPeriodEnd?: string | null, readonly cancelAtPeriodEnd: boolean } | null, readonly lineItems: ReadonlyArray<{ readonly __typename?: 'InvoiceLineItem', readonly id: string, readonly feature?: ProjectFeature | null, readonly description: string, readonly quantity: number, readonly unitPrice: number, readonly total: number, readonly sortOrder: number }> } | null };
 
 export type MarkInvoiceViewedMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -2051,6 +2052,7 @@ export const GetInvoiceDocument = gql`
       overview
       timeline
       sitePreviewUrl
+      logoUrl
     }
     invoiceNumber
     status
