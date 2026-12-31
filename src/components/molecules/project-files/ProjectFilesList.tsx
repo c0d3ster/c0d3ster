@@ -17,9 +17,9 @@ type ProjectFilesListProps = {
   onDeletedAction: () => void
 }
 
-// Soft cap so the panel can't grow unbounded; the grid wraps into extra rows
-// of 3 up to this point rather than needing a separate "view all" UI.
-const MAX_VISIBLE_FILES = 9
+// A migrated site can bring over 100 photos, so thumbnails load a page at a time.
+// 23 files and the add tile fill whole rows at every column count.
+const PAGE_SIZE = 23
 
 const isImageFile = (file: ProjectFileItem) =>
   file.contentType?.startsWith('image/') ?? false
@@ -38,8 +38,9 @@ export const ProjectFilesList = ({
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
-  const visibleFiles = files.slice(0, MAX_VISIBLE_FILES)
-  const canAddMore = files.length < MAX_VISIBLE_FILES
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const visibleFiles = files.slice(0, visibleCount)
+  const remaining = files.length - visibleFiles.length
 
   const handleConfirmDelete = async () => {
     if (!fileToDelete) return
@@ -62,7 +63,16 @@ export const ProjectFilesList = ({
 
   return (
     <>
-      <div className='grid grid-cols-3 gap-2'>
+      <div className='grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6'>
+        <button
+          type='button'
+          onClick={onAddClick}
+          title='Upload file'
+          aria-label='Upload file'
+          className='flex aspect-square items-center justify-center rounded border border-dashed border-green-400/30 bg-black/20 text-green-400/40 transition-all duration-300 hover:border-green-400/60 hover:text-green-400'
+        >
+          <FaPlus className='size-4' />
+        </button>
         {visibleFiles.map((file) => (
           <div key={file.id} className='group relative aspect-square'>
             <button
@@ -98,19 +108,17 @@ export const ProjectFilesList = ({
             </button>
           </div>
         ))}
-
-        {canAddMore && (
-          <button
-            type='button'
-            onClick={onAddClick}
-            title='Upload file'
-            aria-label='Upload file'
-            className='flex aspect-square items-center justify-center rounded border border-dashed border-green-400/30 bg-black/20 text-green-400/40 transition-all duration-300 hover:border-green-400/60 hover:text-green-400'
-          >
-            <FaPlus className='size-4' />
-          </button>
-        )}
       </div>
+
+      {remaining > 0 && (
+        <button
+          type='button'
+          onClick={() => setVisibleCount((count) => count + PAGE_SIZE + 1)}
+          className='mt-3 w-full rounded border border-green-400/30 bg-green-400/10 px-3 py-2 font-mono text-xs text-green-400 hover:bg-green-400 hover:text-black'
+        >
+          SHOW MORE ({remaining} LEFT)
+        </button>
+      )}
 
       {selectedFile && (
         <Modal

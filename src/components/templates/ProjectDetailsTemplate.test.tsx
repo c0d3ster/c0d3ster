@@ -120,6 +120,19 @@ describe('ProjectDetailsTemplate', () => {
     expect(logo).toHaveAttribute('data-src', '/test-logo.png')
   })
 
+  it('shows the site preview instead of the logo once there is one', () => {
+    render(
+      <ProjectDetailsTemplate
+        project={{ ...mockProject, sitePreviewUrl: 'https://r2.test/preview' }}
+      />
+    )
+
+    expect(screen.getByTestId('next-image')).toHaveAttribute(
+      'data-src',
+      'https://r2.test/preview'
+    )
+  })
+
   it('renders status badge with correct styling', () => {
     render(<ProjectDetailsTemplate project={mockProject} />)
 
@@ -229,7 +242,7 @@ describe('ProjectDetailsTemplate', () => {
     render(<ProjectDetailsTemplate project={mockProject} />)
 
     expect(
-      screen.queryByRole('button', { name: 'Upload file' })
+      screen.queryByRole('button', { name: /files & photos/i })
     ).not.toBeInTheDocument()
   })
 
@@ -242,7 +255,7 @@ describe('ProjectDetailsTemplate', () => {
     render(<ProjectDetailsTemplate project={mockProject} />)
 
     expect(
-      screen.getByRole('button', { name: 'Upload file' })
+      screen.getByRole('button', { name: /files & photos/i })
     ).toBeInTheDocument()
   })
 
@@ -255,7 +268,7 @@ describe('ProjectDetailsTemplate', () => {
     render(<ProjectDetailsTemplate project={mockProject} />)
 
     expect(
-      screen.getByRole('button', { name: 'Upload file' })
+      screen.getByRole('button', { name: /files & photos/i })
     ).toBeInTheDocument()
   })
 

@@ -338,6 +338,11 @@ export class ProjectResolver {
   }
 
   @FieldResolver(() => String, { nullable: true })
+  sitePreviewUrl(@Root() parent: ProjectRecord): Promise<string | undefined> {
+    return this.fileService.getSitePreviewUrl(parent.id)
+  }
+
+  @FieldResolver(() => String, { nullable: true })
   logo(@Root() parent: ProjectRecord): Promise<string | undefined> {
     return this.fileService.getLogoUrl(parent.logo)
   }

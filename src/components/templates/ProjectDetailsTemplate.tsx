@@ -263,11 +263,21 @@ export const ProjectDetailsTemplate = ({
 
         {/* Project Content */}
         <div className='grid gap-12 lg:grid-cols-2'>
-          {/* Project Logo and Visual */}
+          {/* Site preview, or the logo until there is one */}
           <ScrollFade>
             <div className='flex flex-col items-center space-y-8'>
               <div className='relative'>
-                {displayLogo && !showLogoUpload ? (
+                {project.sitePreviewUrl ? (
+                  <Image
+                    src={project.sitePreviewUrl}
+                    alt={`Preview of ${project.title ?? project.projectName}`}
+                    width={300}
+                    height={188}
+                    sizes='300px'
+                    className='aspect-16/10 w-75 rounded-lg border border-green-400/20 object-cover object-top'
+                    priority
+                  />
+                ) : displayLogo && !showLogoUpload ? (
                   <div className='group relative'>
                     <div className='relative overflow-hidden rounded-lg'>
                       <Image
@@ -339,8 +349,11 @@ export const ProjectDetailsTemplate = ({
               </div>
 
               {canEditProject && (
-                <div className='w-75'>
-                  <ProjectFilesPanel projectId={project.id} />
+                <div className='flex w-75 flex-col'>
+                  <ProjectFilesPanel
+                    projectId={project.id}
+                    onChangedAction={() => router.refresh()}
+                  />
                 </div>
               )}
 

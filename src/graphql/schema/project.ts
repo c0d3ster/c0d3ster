@@ -151,6 +151,10 @@ export class Project {
   @Field(() => String, { nullable: true })
   logo?: string
 
+  // Short-lived link to the newest screenshot of the site
+  @Field(() => String, { nullable: true })
+  sitePreviewUrl?: string
+
   @Field(() => String)
   createdAt!: string
 

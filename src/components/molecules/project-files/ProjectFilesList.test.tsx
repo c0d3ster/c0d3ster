@@ -78,20 +78,18 @@ describe('ProjectFilesList', () => {
     ).toBeInTheDocument()
   })
 
-  it('hides the add tile once the soft cap is reached', () => {
-    const files = Array.from({ length: 9 }, (_, index) =>
-      createMockFile({
-        id: `file-${index}`,
-        originalFileName: `${index}.pdf`,
-      })    )
+  it('pages through a large set and keeps the add tile', () => {
+    const files = Array.from({ length: 150 }, (_, index) =>
+      createMockFile({ id: `file-${index}`, originalFileName: `${index}.pdf` })    )
 
     render(<ProjectFilesList files={files as any} onAddClick={vi.fn()} onDeletedAction={vi.fn()} />)
 
-    expect(screen.getByRole('button', { name: '0.pdf' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '8.pdf' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Upload file' })
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload file' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '23.pdf' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /show more \(127 left\)/i }))
+
+    expect(screen.getByRole('button', { name: '23.pdf' })).toBeInTheDocument()
   })
 
   it('renders an image thumbnail for image files', () => {

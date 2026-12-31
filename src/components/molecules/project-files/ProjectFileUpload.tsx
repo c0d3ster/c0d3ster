@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 
-import { uploadProjectFile } from '@/apiClients'
+import { uploadProjectFile, uploadProjectLogo } from '@/apiClients'
 import { FilePlacement } from '@/graphql/generated/graphql'
 
 type ProjectFileUploadProps = {
@@ -13,7 +13,11 @@ type ProjectFileUploadProps = {
 const PLACEMENT_OPTIONS: { value: FilePlacement; label: string }[] = [
   { value: FilePlacement.Gallery, label: 'Gallery' },
   { value: FilePlacement.Hero, label: 'Hero' },
-  { value: FilePlacement.SitePreview, label: 'Site preview (shown on invoices)' },
+  {
+    value: FilePlacement.SitePreview,
+    label: 'Site preview (project page and invoices)',
+  },
+  { value: FilePlacement.Logo, label: 'Logo (project card)' },
   { value: FilePlacement.Document, label: 'Document' },
   { value: FilePlacement.Other, label: 'Other' },
 ]
@@ -53,10 +57,15 @@ export const ProjectFileUpload = ({
       setIsUploading(true)
       setUploadStatus('Uploading file...')
 
-      await uploadProjectFile(projectId, selectedFile, {
-        caption: caption.trim() || undefined,
-        placement,
-      })
+      if (placement === FilePlacement.Logo) {
+        // Goes on the project itself, not in its files
+        await uploadProjectLogo(projectId, selectedFile)
+      } else {
+        await uploadProjectFile(projectId, selectedFile, {
+          caption: caption.trim() || undefined,
+          placement,
+        })
+      }
 
       setUploadStatus('File uploaded successfully!')
       resetSelection()

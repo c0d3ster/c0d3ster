@@ -3,39 +3,65 @@
 import { useState } from 'react'
 
 import { useGetProjectFiles } from '@/apiClients'
-import { Modal } from '@/components/atoms'
+import { Button, Modal } from '@/components/atoms'
 
 import { ProjectFilesList } from './ProjectFilesList'
 import { ProjectFileUpload } from './ProjectFileUpload'
 
 type ProjectFilesPanelProps = {
   projectId: string
+  // An upload or delete can change the site preview or logo shown on the page
+  onChangedAction: () => void
 }
 
-export const ProjectFilesPanel = ({ projectId }: ProjectFilesPanelProps) => {
+// One button on the project page. The files open in a modal, since a migrated site can have
+// over a hundred.
+export const ProjectFilesPanel = ({
+  projectId,
+  onChangedAction,
+}: ProjectFilesPanelProps): React.ReactElement => {
   const { data, loading, error, refetch } = useGetProjectFiles(projectId)
+  const [showFiles, setShowFiles] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
+  const files = data?.projectFiles
+
+  const handleChanged = (): void => {
+    void refetch()
+    onChangedAction()
+  }
 
   return (
-    <div className='w-full space-y-3'>
-      {loading && (
-        <p className='py-4 text-center font-mono text-xs text-green-400/60'>
-          Loading files...
-        </p>
-      )}
+    <>
+      <Button size='md' onClick={() => setShowFiles(true)}>
+        {files ? `FILES & PHOTOS (${files.length})` : 'FILES & PHOTOS'}
+      </Button>
 
-      {error && (
-        <p className='py-4 text-center font-mono text-xs text-red-400/60'>
-          Failed to load files.
-        </p>
-      )}
-
-      {!loading && !error && (
-        <ProjectFilesList
-          files={data?.projectFiles ?? []}
-          onAddClick={() => setShowUpload(true)}
-          onDeletedAction={() => refetch()}
-        />
+      {showFiles && (
+        <Modal
+          title='FILES & PHOTOS'
+          onClose={() => setShowFiles(false)}
+          maxWidthClassName='max-w-3xl'
+        >
+          {loading && !files && (
+            <p className='py-4 text-center font-mono text-xs text-green-400/60'>
+              Loading files...
+            </p>
+          )}
+          {error && (
+            <p className='py-4 text-center font-mono text-xs text-red-400/60'>
+              Failed to load files.
+            </p>
+          )}
+          {files && !error && (
+            <div className='max-h-[65vh] overflow-y-auto'>
+              <ProjectFilesList
+                files={files}
+                onAddClick={() => setShowUpload(true)}
+                onDeletedAction={handleChanged}
+              />
+            </div>
+          )}
+        </Modal>
       )}
 
       {showUpload && (
@@ -43,12 +69,12 @@ export const ProjectFilesPanel = ({ projectId }: ProjectFilesPanelProps) => {
           <ProjectFileUpload
             projectId={projectId}
             onUploadedAction={() => {
-              refetch()
+              handleChanged()
               setShowUpload(false)
             }}
           />
         </Modal>
       )}
-    </div>
+    </>
   )
 }
