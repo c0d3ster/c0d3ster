@@ -352,7 +352,11 @@ export const ProjectDetailsTemplate = ({
                 <div className='flex w-75 flex-col'>
                   <ProjectFilesPanel
                     projectId={project.id}
-                    onChangedAction={() => router.refresh()}
+                    onChangedAction={() => {
+                      // A logo from the files window replaces one uploaded here
+                      setCurrentLogoUrl(null)
+                      router.refresh()
+                    }}
                   />
                 </div>
               )}
