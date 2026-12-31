@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { uploadProjectFile } from '@/apiClients'
+import { uploadProjectFile, uploadProjectLogo } from '@/apiClients'
 
 import { ProjectFileUpload } from './ProjectFileUpload'
 
 vi.mock('@/apiClients', () => ({
   uploadProjectFile: vi.fn(),
+  uploadProjectLogo: vi.fn(),
 }))
 
 describe('ProjectFileUpload', () => {
@@ -86,6 +87,20 @@ describe('ProjectFileUpload', () => {
     expect(
       screen.queryByPlaceholderText('Caption (optional)')
     ).not.toBeInTheDocument()
+  })
+
+  it('sets the project logo instead of adding a file for a logo upload', async () => {
+    render(<ProjectFileUpload {...defaultProps} />)
+    const file = selectFile(new File(['x'], 'logo.png', { type: 'image/png' }))
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'Logo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+
+    await waitFor(() => expect(mockOnUploadedAction).toHaveBeenCalled())
+
+    expect(uploadProjectLogo).toHaveBeenCalledWith('test-project-123', file)
+    expect(uploadProjectFile).not.toHaveBeenCalled()
   })
 
   it('shows an error when the upload fails', async () => {

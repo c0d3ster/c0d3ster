@@ -7,10 +7,16 @@ import { ProjectFilesPanel } from './ProjectFilesPanel'
 
 vi.mock('@/apiClients', () => ({
   uploadProjectFile: vi.fn(),
+  uploadProjectLogo: vi.fn(),
   useGetProjectFiles: vi.fn(),
 }))
 
 const mockUseGetProjectFiles = vi.mocked(useGetProjectFiles)
+
+const openFiles = (): void => {
+  render(<ProjectFilesPanel projectId='project-1' onChangedAction={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: /files & photos/i }))
+}
 
 describe('ProjectFilesPanel', () => {
   it('renders loading state', () => {
@@ -21,7 +27,7 @@ describe('ProjectFilesPanel', () => {
       refetch: vi.fn(),
     } as any)
 
-    render(<ProjectFilesPanel projectId='project-1' />)
+    openFiles()
 
     expect(screen.getByText('Loading files...')).toBeInTheDocument()
   })
@@ -34,7 +40,7 @@ describe('ProjectFilesPanel', () => {
       refetch: vi.fn(),
     } as any)
 
-    render(<ProjectFilesPanel projectId='project-1' />)
+    openFiles()
 
     expect(screen.getByText('Failed to load files.')).toBeInTheDocument()
   })
@@ -61,7 +67,7 @@ describe('ProjectFilesPanel', () => {
       refetch: vi.fn(),
     } as any)
 
-    render(<ProjectFilesPanel projectId='project-1' />)
+    openFiles()
 
     expect(
       screen.getByRole('button', { name: 'brief.pdf' })
@@ -76,7 +82,7 @@ describe('ProjectFilesPanel', () => {
       refetch: vi.fn(),
     } as any)
 
-    render(<ProjectFilesPanel projectId='project-1' />)
+    openFiles()
 
     fireEvent.click(screen.getByRole('button', { name: 'Upload file' }))
 
