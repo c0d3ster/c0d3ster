@@ -11,6 +11,9 @@ const R2_PUBLIC_HOST =
   R2_ACCOUNT_ID && R2_BUCKET_NAME
     ? `${R2_BUCKET_NAME}.${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
     : null
+const R2_MEDIA_HOST = process.env.R2_MEDIA_URL
+  ? new URL(process.env.R2_MEDIA_URL).hostname
+  : null
 
 // Define the base Next.js configuration
 const baseConfig: NextConfig = {
@@ -39,6 +42,17 @@ const baseConfig: NextConfig = {
             {
               protocol: 'https' as const,
               hostname: R2_PUBLIC_HOST,
+              port: '',
+              pathname: '/**',
+            },
+          ]
+        : []),
+      // Client site photos
+      ...(R2_MEDIA_HOST
+        ? [
+            {
+              protocol: 'https' as const,
+              hostname: R2_MEDIA_HOST,
               port: '',
               pathname: '/**',
             },

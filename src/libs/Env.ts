@@ -11,6 +11,9 @@ export const Env = createEnv({
     R2_ACCESS_KEY_ID: z.string().min(1).optional(),
     R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     R2_BUCKET_NAME: z.string().min(1).optional(),
+    // Public bucket for client site photos, and the custom domain in front of it
+    R2_MEDIA_BUCKET_NAME: z.string().min(1).optional(),
+    R2_MEDIA_URL: z.url().optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
     GITHUB_TOKEN: z.string().min(1).optional(),
     GITHUB_APP_ID: z.string().min(1).optional(),
@@ -45,6 +48,8 @@ export const Env = createEnv({
     R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
     R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
     R2_BUCKET_NAME: process.env.R2_BUCKET_NAME,
+    R2_MEDIA_BUCKET_NAME: process.env.R2_MEDIA_BUCKET_NAME,
+    R2_MEDIA_URL: process.env.R2_MEDIA_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     GITHUB_APP_ID: process.env.GITHUB_APP_ID,

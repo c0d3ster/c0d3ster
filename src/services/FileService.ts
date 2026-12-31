@@ -9,7 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { and, desc, eq, like } from 'drizzle-orm'
 import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import type { FileUploadInput } from '@/graphql/schema'
 import type { FileRecord } from '@/models'
@@ -20,6 +20,13 @@ import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { fetchRemoteImage } from '@/libs/RemoteImage'
 import { schemas } from '@/models'
+
+// Objects under this prefix live in the public media bucket. Everything else is private.
+const SITE_MEDIA_PREFIX = 'sites/'
+
+const isSiteMedia = (key: string): boolean => key.startsWith(SITE_MEDIA_PREFIX)
+
+type SiteImage = { url: string; placement: FilePlacement; caption?: string }
 
 export class FileService {
   private s3Client: S3Client
@@ -288,7 +295,22 @@ export class FileService {
     return result
   }
 
+  // The public bucket is checked per use, since most of the app works without it
+  private getMedia(): { bucket: string; url: string } {
+    const { R2_MEDIA_BUCKET_NAME: bucket, R2_MEDIA_URL: url } = Env
+    if (!bucket || !url) {
+      throw new Error('R2_MEDIA_BUCKET_NAME and R2_MEDIA_URL are required')
+    }
+    return { bucket, url: url.replace(/\/+$/, '') }
+  }
+
+  private bucketFor(key: string): string {
+    return isSiteMedia(key) ? this.getMedia().bucket : this.bucketName
+  }
+
+  // Site photos have permanent public links. Everything else gets a link that expires.
   async generatePresignedDownloadUrl(key: string): Promise<string> {
+    if (isSiteMedia(key)) return `${this.getMedia().url}/${key}`
     const command = new GetObjectCommand({
       Bucket: this.bucketName,
       Key: key,
@@ -299,7 +321,7 @@ export class FileService {
 
   async deleteFile(key: string): Promise<void> {
     const command = new DeleteObjectCommand({
-      Bucket: this.bucketName,
+      Bucket: this.bucketFor(key),
       Key: key,
     })
 
@@ -313,11 +335,15 @@ export class FileService {
     metadata?: Record<string, string>
   ): Promise<void> {
     const command = new PutObjectCommand({
-      Bucket: this.bucketName,
+      Bucket: this.bucketFor(key),
       Key: key,
       Body: fileBuffer,
       ContentType: contentType,
       Metadata: metadata,
+      // Site photo keys are never reused for different bytes
+      ...(isSiteMedia(key) && {
+        CacheControl: 'public, max-age=31536000, immutable',
+      }),
     })
 
     await this.s3Client.send(command)
@@ -454,6 +480,58 @@ export class FileService {
           key,
         }))
       throw error
+    }
+  }
+
+  /**
+   * Copy one photo from a client's old site into the public media bucket, as one of the request's
+   * files (or the project's, once it is approved). The key comes from the source URL, so running
+   * an import again finds the first copy instead of adding another.
+   */
+  async storeSiteImage(
+    projectRequestId: string,
+    { url, placement, caption }: SiteImage
+  ): Promise<{ fileId: string; publicUrl: string }> {
+    const hash = createHash('sha256').update(url).digest('hex').slice(0, 24)
+    const prefix = `${SITE_MEDIA_PREFIX}${projectRequestId}/${hash}`
+    const existing = await db.query.files.findFirst({
+      where: like(schemas.files.filePath, `${prefix}.%`),
+    })
+    if (existing) {
+      return {
+        fileId: existing.id,
+        publicUrl: await this.generatePresignedDownloadUrl(existing.filePath),
+      }
+    }
+
+    const image = await fetchRemoteImage(url)
+    const key = `${prefix}.${image.fileName.split('.').pop()}`
+    await this.uploadFile(key, image.buffer, image.contentType)
+
+    const project = await db.query.projects.findFirst({
+      where: eq(schemas.projects.requestId, projectRequestId),
+    })
+    const [file] = await db
+      .insert(schemas.files)
+      .values({
+        projectRequestId,
+        projectId: project?.id,
+        fileName: image.fileName,
+        originalFileName: image.fileName,
+        contentType: image.contentType,
+        fileSize: image.buffer.length,
+        filePath: key,
+        isClientVisible: true,
+        description: `Copied from ${url}`,
+        caption,
+        placement,
+      })
+      .returning()
+    // No cleanup on failure: a retry writes the same key again
+    if (!file) throw new Error('Failed to save the image file record')
+    return {
+      fileId: file.id,
+      publicUrl: await this.generatePresignedDownloadUrl(key),
     }
   }
 
