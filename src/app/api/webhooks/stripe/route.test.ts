@@ -18,7 +18,7 @@ const mockEnv = vi.hoisted(() => ({
 vi.mock('@/libs/Env', () => ({ Env: mockEnv }))
 vi.mock('@/services', () => ({
   invoiceService: { recordPayment: vi.fn() },
-  subscriptionService: { syncFromStripe: vi.fn() },
+  subscriptionService: { syncFromStripe: vi.fn(), cancelNow: vi.fn() },
 }))
 
 const stripe = new Stripe('sk_test_123')
@@ -201,6 +201,26 @@ describe('POST /api/webhooks/stripe', () => {
     const response = await POST(buildRequest(completedEvent()))
 
     expect(response.status).toBe(500)
+  })
+
+  it('ends the plan when its invoice was cancelled before checkout finished', async () => {
+    vi.mocked(invoiceService.recordPayment).mockRejectedValue(
+      new GraphQLError('nope', { extensions: { code: 'INVALID_STATUS' } })
+    )
+
+    const response = await POST(
+      buildRequest(
+        completedEvent({
+          mode: 'subscription',
+          subscription: 'sub_1',
+          metadata: { invoiceId: 'invoice-1', invoiceAmountCents: '0' },
+        })
+      )
+    )
+
+    expect(response.status).toBe(200)
+    expect(subscriptionService.cancelNow).toHaveBeenCalledWith('sub_1')
+    expect(subscriptionService.syncFromStripe).not.toHaveBeenCalled()
   })
 
   it('returns 200 when the invoice state can never accept the payment', async () => {

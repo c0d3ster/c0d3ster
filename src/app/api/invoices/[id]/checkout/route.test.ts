@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { InvoiceStatus, SitePlan } from '@/graphql/schema'
 import { db } from '@/libs/DB'
+import { expireOpenCheckouts } from '@/libs/openCheckouts'
 import { getStripe } from '@/libs/Stripe'
 import { invoiceService } from '@/services'
 import { findLiveSubscription } from '@/services/SubscriptionService'
@@ -14,6 +15,7 @@ type LineItemParam = { price_data: { unit_amount: number } }
 
 vi.mock('@clerk/nextjs/server', () => ({ auth: vi.fn() }))
 vi.mock('@/libs/Stripe', () => ({ getStripe: vi.fn() }))
+vi.mock('@/libs/openCheckouts', () => ({ expireOpenCheckouts: vi.fn() }))
 vi.mock('@/libs/Env', () => ({
   Env: { NEXT_PUBLIC_APP_URL: 'https://example.test' },
 }))
@@ -121,7 +123,11 @@ describe('POST /api/invoices/[id]/checkout', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: 'payment',
-        metadata: { invoiceId: 'invoice-1', mode: 'deposit' },
+        metadata: {
+          invoiceId: 'invoice-1',
+          projectId: 'project-1',
+          mode: 'deposit',
+        },
       })
     )
   })
@@ -232,7 +238,8 @@ describe('POST /api/invoices/[id]/checkout', () => {
       await call('balance')
 
       expect(create.mock.calls[0]?.[0].subscription_data.trial_end).toBe(
-        Math.floor(start.getTime() / 1000)
+        // Noon UTC, so the charge lands on the chosen day in US timezones
+        Math.floor(start.setUTCHours(12, 0, 0, 0) / 1000)
       )
     })
 
@@ -246,7 +253,53 @@ describe('POST /api/invoices/[id]/checkout', () => {
       ).toBeUndefined()
     })
 
-    it('refuses to start a second plan on a project', async () => {
+    it('charges only the build when the project already has a plan', async () => {
+      vi.mocked(findLiveSubscription).mockResolvedValue({ id: 's1' } as never)
+
+      expect((await call('balance')).status).toBe(200)
+      expect(create.mock.calls[0]?.[0].mode).toBe('payment')
+      expect(chargedCents()).toBe(100000)
+    })
+
+    it('collapses the build into one line past the Stripe item limit', async () => {
+      mockPlanInvoice({
+        totalAmount: 2100,
+        lineItems: Array.from({ length: 21 }, (_, index) => ({
+          description: `Item ${index}`,
+          total: 100,
+        })),
+      })
+
+      await call('balance')
+
+      expect(lineItems()).toHaveLength(2)
+      expect(chargedCents()).toBe(210000 + 2000)
+    })
+
+    it('closes older checkouts that could pay or start the plan twice', async () => {
+      await call('balance')
+
+      const matches = vi.mocked(expireOpenCheckouts).mock.calls[0]?.[0]
+      const isClosed = (session: Record<string, unknown>): unknown =>
+        matches?.(session as never)
+
+      expect(isClosed({ metadata: { invoiceId: 'invoice-1' } })).toBe(true)
+      expect(
+        isClosed({
+          mode: 'subscription',
+          metadata: { invoiceId: 'other', projectId: 'project-1' },
+        })
+      ).toBe(true)
+      expect(
+        isClosed({
+          mode: 'payment',
+          metadata: { invoiceId: 'other', projectId: 'project-1' },
+        })
+      ).toBe(false)
+    })
+
+    it('refuses a second plan when there is nothing else to pay', async () => {
+      mockPlanInvoice({ totalAmount: 0, depositPercent: null })
       vi.mocked(findLiveSubscription).mockResolvedValue({ id: 's1' } as never)
 
       expect((await call('balance')).status).toBe(400)

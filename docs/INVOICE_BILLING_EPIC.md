@@ -92,7 +92,8 @@ New pages, features, redesigns, photo shoots and ads are quoted separately on ev
 
 - **Exceptions:** the price can be overridden per invoice, or the plan set to None.
 - **Checkout:** the deposit never includes the plan. The balance checkout runs in Stripe's `subscription` mode, charging the balance and first month together. A waived build charges only the plan.
-- **Start date:** optional. If it's at least 49 hours away at checkout, billing starts then instead (Stripe needs 48 hours).
+- **Start date:** optional. If it's at least 49 hours away at checkout, billing starts at noon UTC that day instead (Stripe needs 48 hours, and allows two years at most).
+- **One plan per project:** a new checkout closes older open ones, cancelling an invoice closes its checkouts, and the webhook cancels a duplicate plan or one paid on a cancelled invoice. Those last two log an error because the charge needs a manual refund.
 - **Tracking:** `project_subscriptions` is written only by the Stripe webhook. The plan is never part of an invoice's `totalAmount` or `paidAmount`.
 - **`MaintenanceRetainer`** stays in the feature enum for existing data but is no longer added to invoices as a one-time item.
 

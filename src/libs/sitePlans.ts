@@ -40,6 +40,25 @@ export const getSitePlan = (plan: string): SitePlanDetails => {
 // Stripe rejects a trial_end under 48 hours away, so leave an hour of slack for the checkout itself
 const MIN_START_DELAY_MS = 49 * 60 * 60 * 1000
 
+// Stripe caps a trial at 730 days
+const MAX_START_DELAY_MS = 729 * 24 * 60 * 60 * 1000
+
+// Start dates are stored as UTC midnight, which is still the evening before in the US.
+// Noon UTC falls on the chosen day in every US timezone.
+const toBillingStart = (startDate: Date | string): Date => {
+  const start = new Date(startDate)
+  start.setUTCHours(12, 0, 0, 0)
+  return start
+}
+
+export const isPlanStartTooFar = (
+  startDate: Date | string | null | undefined,
+  now: Date = new Date()
+): boolean =>
+  Boolean(startDate) &&
+  toBillingStart(startDate ?? now).getTime() - now.getTime() >
+    MAX_START_DELAY_MS
+
 /**
  * The date billing starts when it is far enough ahead to schedule. Null means the plan starts,
  * and its first month is charged, as soon as the client checks out.
@@ -49,6 +68,6 @@ export const getScheduledPlanStart = (
   now: Date = new Date()
 ): Date | null => {
   if (!startDate) return null
-  const start = new Date(startDate)
+  const start = toBillingStart(startDate)
   return start.getTime() - now.getTime() >= MIN_START_DELAY_MS ? start : null
 }

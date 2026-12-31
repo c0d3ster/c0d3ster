@@ -9,6 +9,7 @@ import {
 } from '@/graphql/schema'
 import { db } from '@/libs/DB'
 import { featurePricing } from '@/libs/featurePricing'
+import { expireOpenCheckouts } from '@/libs/openCheckouts'
 
 import {
   calculateDepositAmount,
@@ -18,6 +19,7 @@ import {
 } from './InvoiceService'
 
 vi.mock('@/emails', () => ({ sendInvoiceEmail: vi.fn() }))
+vi.mock('@/libs/openCheckouts', () => ({ expireOpenCheckouts: vi.fn() }))
 
 describe('calculateInvoiceTotals', () => {
   const lineItems = [
@@ -437,6 +439,20 @@ describe('InvoiceService', () => {
       await service.cancelInvoice('invoice-1')
 
       expect(set).toHaveBeenCalledWith({ status: InvoiceStatus.Cancelled })
+      expect(expireOpenCheckouts).not.toHaveBeenCalled()
+    })
+
+    it('closes open checkouts, and still cancels when Stripe is down', async () => {
+      vi.mocked(db.query.invoices.findFirst).mockResolvedValue({
+        ...draftInvoice,
+        status: InvoiceStatus.Viewed,
+      } as never)
+      vi.mocked(expireOpenCheckouts).mockRejectedValueOnce(new Error('down'))
+
+      await service.cancelInvoice('invoice-1')
+
+      expect(expireOpenCheckouts).toHaveBeenCalledOnce()
+      expect(set).toHaveBeenCalledWith({ status: InvoiceStatus.Cancelled })
     })
 
     it.each([InvoiceStatus.Paid, InvoiceStatus.Cancelled])(
@@ -654,6 +670,22 @@ describe('InvoiceService', () => {
         firstName: 'Casey',
       } as never)
       vi.mocked(sendInvoiceEmail).mockResolvedValue({ success: true })
+    })
+
+    it('refuses to send a plan the project already has', async () => {
+      vi.mocked(db.query.invoices.findFirst).mockResolvedValue({
+        ...draftInvoice,
+        plan: SitePlan.Hosted,
+        planMonthlyPrice: 20,
+      } as never)
+      vi.mocked(db.query.projectSubscriptions.findFirst).mockResolvedValueOnce({
+        id: 's1',
+      } as never)
+
+      await expect(service.sendInvoice('invoice-1')).rejects.toThrow(
+        'already has an active monthly plan'
+      )
+      expect(sendInvoiceEmail).not.toHaveBeenCalled()
     })
 
     it('sets status to sent and emails the client with line items and invoice link', async () => {
