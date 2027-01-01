@@ -1,0 +1,33 @@
+import type { Metadata } from 'next'
+
+import '@/styles/global.css'
+
+const EDITOR_ORIGIN =
+  process.env.NEXT_PUBLIC_EDITOR_ORIGIN ?? 'https://c0d3ster.com'
+
+// Loads the editor's script only when the page is framed
+const bridgeLoader = `if (window.parent !== window) {
+  const script = document.createElement('script')
+  script.src = '${EDITOR_ORIGIN}/site-bridge.js'
+  document.head.append(script)
+}`
+
+export const metadata: Metadata = {
+  title: 'Example & Co.',
+  description: 'Decks and porches in Maple Hollow',
+}
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang='en'>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: bridgeLoader }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  )
+}

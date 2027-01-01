@@ -1,0 +1,40 @@
+import type { ReactElement } from 'react'
+import { HeroBlock } from '@/components/blocks/HeroBlock'
+import { TestimonialBlock } from '@/components/blocks/TestimonialBlock'
+
+const HomePage = (): ReactElement => {
+  return (
+    <main>
+      <HeroBlock block={{
+        type: 'hero',
+        heading: 'Decks that outlast the weather',
+        subheading: 'Family-run in Maple Hollow since 1998.\nWe\'d love to hear from you.',
+        ctaText: 'Get a free quote',
+        ctaUrl: '/contact',
+        backgroundImageUrl: 'https://media.example.com/sites/demo/hero.jpg',
+      }} variant='overlay' secondaryCta={{
+        text: 'Call (555) 010-0142',
+        url: 'tel:+15550100142',
+      }} />
+      <div className="bg-muted/40">
+        <TestimonialBlock block={{
+          type: 'testimonial',
+          heading: 'Kind words',
+          testimonials: [
+            {
+              quote: 'They finished a week early and swept up every nail.',
+              author: 'Wren Placeholder',
+              avatarUrl: 'https://media.example.com/sites/demo/wren.png?w=96',
+            },
+            {
+              quote: 'Our porch is the best seat on the street.',
+              author: 'Odell Sample',
+            },
+          ],
+        }} />
+      </div>
+    </main>
+  )
+}
+
+export default HomePage

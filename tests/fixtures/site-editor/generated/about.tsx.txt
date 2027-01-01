@@ -1,0 +1,59 @@
+"use client"
+
+import Image from "next/image"
+import Link from "next/link"
+
+import { PageHeader } from "@/components/layout/PageHeader"
+import { gallery } from "@/data/gallery"
+
+type Tone = "warm" | "plain"
+
+const hours = [
+  { id: "weekdays", label: "Monday – Friday", value: "8am – 5pm" },
+  { id: "saturday", label: "Saturday", value: "By appointment" },
+] as const
+
+const promises = ["Clear prices", "Tidy sites", `No surprises`]
+
+export default function AboutPage({ tone = "warm" }: { tone?: Tone }) {
+  return (
+    <>
+      <PageHeader title="About Example &amp; Co." subtitle='Builders who say "yes"' />
+      <section className={tone === "warm" ? "bg-amber-50" : "bg-white"}>
+        <Image
+          src="https://images.example.com/photo-1500000000000?w=1200"
+          alt="A cedar deck at dusk"
+          fill
+          className="object-cover"
+        />
+        <p className="text-lg">
+          We&apos;re a small crew of carpenters, and we
+          answer our own phone.{" "}
+          <Link href="/contact">Say hello</Link> any time.
+        </p>
+        <p>{"Serving Maple Hollow & nearby"}</p>
+        <p>{`Licensed in "most" places`}</p>
+        <ul>
+          {promises.map((promise) => (
+            <li key={promise}>{promise}</li>
+          ))}
+        </ul>
+        <dl>
+          {hours.map(({ id, label, value }) => (
+            <div key={id}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {gallery.map(({ src, alt }) => (
+          <Image key={src} src={src} alt={alt} width={600} height={400} />
+        ))}
+        <a href="mailto:hello@example.com">hello@example.com</a>
+        <Link href="/contact">Get a free quote</Link>
+        <iframe src="https://maps.example.com/embed" title="Map" />
+        <Link href="/contact">Get a free quote</Link>
+      </section>
+    </>
+  )
+}
