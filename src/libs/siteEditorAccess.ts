@@ -1,14 +1,5 @@
 // Type only: the schema pulls in type-graphql, which must stay out of the client bundle
-import type { SitePlan } from '@/graphql/schema'
-
-type SiteEditorAccess = {
-  canOpen: boolean
-  canEditText: boolean
-  canReplacePhoto: boolean
-  canEditGallery: boolean
-  canRequestAiChange: boolean
-  canRequestQuote: boolean
-}
+import type { SiteEditorAccess, SitePlan } from '@/graphql/schema'
 
 const noAccess: SiteEditorAccess = {
   canOpen: false,

@@ -11,13 +11,15 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core'
 
+import type { SiteSlotKind } from '@/graphql/schema'
+
 import { SiteEditStatus } from '@/graphql/schema'
 
 import { siteEditSourceEnum, siteEditStatusEnum } from './enums'
 import { projects } from './projects'
 import { users } from './users'
 
-export type SiteSlotKind = 'text' | 'image' | 'list'
+export type { SiteSlotKind }
 
 // How a slot's value is written in source, which decides how a new value is escaped.
 // JSX attributes are separate from quoted strings because they take entities, not backslashes.
@@ -60,6 +62,23 @@ export type SiteChange = {
   after: string
 }
 
+// Points at a slot in one version of the source. An id alone can move to another copy of the same
+// text when copies come and go, so the rest is there to notice that.
+export type SiteSlotRef = {
+  slotId: string
+  context: string
+  // How many slots in the file held the same value
+  copies: number
+}
+
+// A change as saved on an edit
+export type SavedSiteChange = SiteChange &
+  SiteSlotRef & {
+    // Where the new value sits once published, which is what an undo changes back. Missing when
+    // it can't be told apart in the new source.
+    published?: SiteSlotRef
+  }
+
 // The latest index of a project's repo, replaced when its default branch moves
 export const siteManifests = pgTable('site_manifests', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -92,7 +111,7 @@ export const siteEdits = pgTable(
     status: siteEditStatusEnum('status')
       .notNull()
       .default(SiteEditStatus.Draft),
-    changes: json('changes').$type<SiteChange[]>().notNull().default([]),
+    changes: json('changes').$type<SavedSiteChange[]>().notNull().default([]),
     // AI edits only
     prompt: text('prompt'),
     // When each AI run was dispatched, as ISO strings; retries count toward the monthly quota
