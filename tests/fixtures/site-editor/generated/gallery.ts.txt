@@ -1,0 +1,27 @@
+import type { StaticImageData } from 'next/image'
+
+export type GalleryItem = {
+  kind: 'deck' | 'porch'
+  src: string | StaticImageData
+  alt: string
+}
+
+const asItems = <T>(items: T[]): T[] => items
+
+export const gallery = asItems<GalleryItem>([
+  {
+    kind: 'deck',
+    src: 'https://media.example.com/sites/demo/deck-1.webp',
+    alt: 'Cedar deck with built-in benches',
+  },
+  {
+    kind: 'porch',
+    src: '/images/porch.jpg',
+    alt: 'Screened porch 🌲 at the lake',
+  },
+])
+
+export const photos: string[] = [
+  <string>'/images/one.jpg',
+  '/images/two.jpg',
+]

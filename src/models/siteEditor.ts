@@ -35,9 +35,11 @@ export type SiteSlot = {
   kind: SiteSlotKind
   // Path from the repo root
   file: string
-  // Offsets into the file at the manifest's commit
+  // JS string indices into the file at the manifest's commit. Quotes are inside the range; the
+  // whitespace around JSX text is outside it.
   start: number
   end: number
+  // The text as rendered, with entities and escapes decoded
   value: string
   syntax: SiteSlotSyntax
   // Nearby text that tells apart slots with the same value
