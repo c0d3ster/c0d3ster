@@ -80,6 +80,17 @@ export const createMockLeadService = () => ({
   getScreenshotUrl: vi.fn(),
 })
 
+// Mock SiteEditorService
+export const createMockSiteEditorService = () => ({
+  getSiteEditor: vi.fn(),
+  getEdit: vi.fn(),
+  getEdits: vi.fn(),
+  saveDraft: vi.fn(),
+  publishEdit: vi.fn(),
+  discardEdit: vi.fn(),
+  revertEdit: vi.fn(),
+})
+
 // Mock ProjectInferenceService
 export const createMockProjectInferenceService = () => ({
   inferProjectDetails: vi.fn(),

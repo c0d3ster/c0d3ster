@@ -436,15 +436,19 @@ export type Mutation = {
   readonly createProjectRequest: ProjectRequest;
   readonly createProjectRequestOnBehalf: ProjectRequest;
   readonly deleteFile: Scalars['Boolean']['output'];
+  readonly discardSiteEdit: SiteEdit;
   readonly finalizeProjectFileUpload: File;
   readonly finalizeProjectLogoUpload: Scalars['String']['output'];
   readonly inferProjectDetails: ProjectInferenceSuggestion;
   readonly markInvoiceViewed: Invoice;
   readonly provisionProjectRepo: Project;
+  readonly publishSiteEdit: SiteEdit;
   readonly rejectProjectRequest: Scalars['String']['output'];
   readonly requestProjectFileUpload: ProjectFileUploadResult;
   readonly requestProjectLogoUpload: ProjectLogoUploadResult;
   readonly resendProjectRequestClaimEmail: Scalars['Boolean']['output'];
+  readonly revertSiteEdit: SiteEdit;
+  readonly saveSiteDraft: SiteEdit;
   readonly scheduleLeadFollowUp: LeadFollowUpResult;
   readonly sendInvoice: Invoice;
   readonly sendProjectRequestEmail: Lead;
@@ -508,6 +512,11 @@ export type MutationDeleteFileArgs = {
 };
 
 
+export type MutationDiscardSiteEditArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationFinalizeProjectFileUploadArgs = {
   caption?: InputMaybe<Scalars['String']['input']>;
   key: Scalars['String']['input'];
@@ -537,6 +546,11 @@ export type MutationProvisionProjectRepoArgs = {
 };
 
 
+export type MutationPublishSiteEditArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationRejectProjectRequestArgs = {
   id: Scalars['ID']['input'];
 };
@@ -560,6 +574,17 @@ export type MutationRequestProjectLogoUploadArgs = {
 
 export type MutationResendProjectRequestClaimEmailArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationRevertSiteEditArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationSaveSiteDraftArgs = {
+  changes: ReadonlyArray<SiteChangeInput>;
+  projectId: Scalars['ID']['input'];
 };
 
 
@@ -846,6 +871,9 @@ export type Query = {
   readonly projectRequestFiles: ReadonlyArray<File>;
   readonly projectRequests: ReadonlyArray<ProjectRequest>;
   readonly projects: ReadonlyArray<Project>;
+  readonly siteEdit: SiteEdit;
+  readonly siteEditor: SiteEditor;
+  readonly siteEdits: ReadonlyArray<SiteEdit>;
   readonly suggestedInvoiceLineItems: ReadonlyArray<SuggestedInvoiceLineItem>;
   readonly suggestedInvoicePlan?: Maybe<SitePlan>;
   readonly user?: Maybe<User>;
@@ -936,6 +964,21 @@ export type QueryProjectsArgs = {
 };
 
 
+export type QuerySiteEditArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QuerySiteEditorArgs = {
+  projectId: Scalars['ID']['input'];
+};
+
+
+export type QuerySiteEditsArgs = {
+  projectId: Scalars['ID']['input'];
+};
+
+
 export type QuerySuggestedInvoiceLineItemsArgs = {
   projectId: Scalars['ID']['input'];
 };
@@ -960,11 +1003,110 @@ export type QueryUsersArgs = {
   filter?: InputMaybe<UserFilter>;
 };
 
+export type SiteChange = {
+  readonly __typename?: 'SiteChange';
+  readonly after: Scalars['String']['output'];
+  readonly before: Scalars['String']['output'];
+  readonly kind: SiteSlotKind;
+  readonly slotId: Scalars['ID']['output'];
+};
+
+export type SiteChangeInput = {
+  readonly after: Scalars['String']['input'];
+  readonly slotId: Scalars['ID']['input'];
+};
+
+export type SiteEdit = {
+  readonly __typename?: 'SiteEdit';
+  readonly changes: ReadonlyArray<SiteChange>;
+  readonly createdAt: Scalars['String']['output'];
+  readonly createdBy: Scalars['ID']['output'];
+  readonly error?: Maybe<Scalars['String']['output']>;
+  readonly id: Scalars['ID']['output'];
+  readonly mergedSha?: Maybe<Scalars['String']['output']>;
+  readonly prNumber?: Maybe<Scalars['Int']['output']>;
+  readonly projectId: Scalars['ID']['output'];
+  readonly publishStartedAt?: Maybe<Scalars['String']['output']>;
+  readonly publishedAt?: Maybe<Scalars['String']['output']>;
+  readonly source: SiteEditSource;
+  readonly status: SiteEditStatus;
+  readonly updatedAt: Scalars['String']['output'];
+};
+
+/** Where a site edit came from */
+export enum SiteEditSource {
+  Ai = 'Ai',
+  Manual = 'Manual',
+  Revert = 'Revert'
+}
+
+/** How far a site edit is toward being live */
+export enum SiteEditStatus {
+  AwaitingApproval = 'AwaitingApproval',
+  Discarded = 'Discarded',
+  Draft = 'Draft',
+  Failed = 'Failed',
+  Generating = 'Generating',
+  Held = 'Held',
+  Published = 'Published',
+  Publishing = 'Publishing'
+}
+
+export type SiteEditor = {
+  readonly __typename?: 'SiteEditor';
+  readonly access: SiteEditorAccess;
+  readonly draft?: Maybe<SiteEdit>;
+  readonly inProgress?: Maybe<SiteEdit>;
+  readonly latestFailed?: Maybe<SiteEdit>;
+  readonly manifest?: Maybe<SiteManifest>;
+  readonly setup?: Maybe<SiteSetup>;
+  readonly staleSlotIds: ReadonlyArray<Scalars['ID']['output']>;
+};
+
+export type SiteEditorAccess = {
+  readonly __typename?: 'SiteEditorAccess';
+  readonly canEditGallery: Scalars['Boolean']['output'];
+  readonly canEditText: Scalars['Boolean']['output'];
+  readonly canOpen: Scalars['Boolean']['output'];
+  readonly canReplacePhoto: Scalars['Boolean']['output'];
+  readonly canRequestAiChange: Scalars['Boolean']['output'];
+  readonly canRequestQuote: Scalars['Boolean']['output'];
+};
+
+export type SiteManifest = {
+  readonly __typename?: 'SiteManifest';
+  readonly commitSha: Scalars['String']['output'];
+  readonly indexedAt: Scalars['String']['output'];
+  readonly slots: ReadonlyArray<SiteSlot>;
+};
+
 /** Monthly plan that keeps a delivered site running */
 export enum SitePlan {
   Hosted = 'Hosted',
   Maintained = 'Maintained',
   Managed = 'Managed'
+}
+
+export type SiteSetup = {
+  readonly __typename?: 'SiteSetup';
+  readonly aiWorkflowPresent: Scalars['Boolean']['output'];
+  readonly bridgeInstalled: Scalars['Boolean']['output'];
+  readonly imageHostAllowed: Scalars['Boolean']['output'];
+};
+
+export type SiteSlot = {
+  readonly __typename?: 'SiteSlot';
+  readonly context: Scalars['String']['output'];
+  readonly id: Scalars['ID']['output'];
+  readonly kind: SiteSlotKind;
+  readonly value: Scalars['String']['output'];
+};
+
+/** What an editable place on a site holds */
+export enum SiteSlotKind {
+  Image = 'Image',
+  List = 'List',
+  Text = 'Text'
 }
 
 export type StatusUpdate = {
@@ -1439,6 +1581,58 @@ export type UpdateProjectRequestStatusMutationVariables = Exact<{
 
 export type UpdateProjectRequestStatusMutation = { readonly __typename?: 'Mutation', readonly updateProjectRequestStatus: { readonly __typename?: 'ProjectRequest', readonly id: string, readonly status: ProjectStatus, readonly updatedAt: string } };
 
+export type SiteEditFieldsFragment = { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> };
+
+export type GetSiteEditorQueryVariables = Exact<{
+  projectId: Scalars['ID']['input'];
+}>;
+
+
+export type GetSiteEditorQuery = { readonly __typename?: 'Query', readonly siteEditor: { readonly __typename?: 'SiteEditor', readonly staleSlotIds: ReadonlyArray<string>, readonly access: { readonly __typename?: 'SiteEditorAccess', readonly canOpen: boolean, readonly canEditText: boolean, readonly canReplacePhoto: boolean, readonly canEditGallery: boolean, readonly canRequestAiChange: boolean, readonly canRequestQuote: boolean }, readonly setup?: { readonly __typename?: 'SiteSetup', readonly bridgeInstalled: boolean, readonly imageHostAllowed: boolean, readonly aiWorkflowPresent: boolean } | null, readonly manifest?: { readonly __typename?: 'SiteManifest', readonly commitSha: string, readonly indexedAt: string, readonly slots: ReadonlyArray<{ readonly __typename?: 'SiteSlot', readonly id: string, readonly kind: SiteSlotKind, readonly value: string, readonly context: string }> } | null, readonly draft?: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } | null, readonly inProgress?: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } | null, readonly latestFailed?: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } | null } };
+
+export type GetSiteEditQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type GetSiteEditQuery = { readonly __typename?: 'Query', readonly siteEdit: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } };
+
+export type GetSiteEditsQueryVariables = Exact<{
+  projectId: Scalars['ID']['input'];
+}>;
+
+
+export type GetSiteEditsQuery = { readonly __typename?: 'Query', readonly siteEdits: ReadonlyArray<{ readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> }> };
+
+export type SaveSiteDraftMutationVariables = Exact<{
+  projectId: Scalars['ID']['input'];
+  changes: ReadonlyArray<SiteChangeInput> | SiteChangeInput;
+}>;
+
+
+export type SaveSiteDraftMutation = { readonly __typename?: 'Mutation', readonly saveSiteDraft: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } };
+
+export type PublishSiteEditMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type PublishSiteEditMutation = { readonly __typename?: 'Mutation', readonly publishSiteEdit: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } };
+
+export type DiscardSiteEditMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DiscardSiteEditMutation = { readonly __typename?: 'Mutation', readonly discardSiteEdit: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } };
+
+export type RevertSiteEditMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type RevertSiteEditMutation = { readonly __typename?: 'Mutation', readonly revertSiteEdit: { readonly __typename?: 'SiteEdit', readonly id: string, readonly projectId: string, readonly createdBy: string, readonly source: SiteEditSource, readonly status: SiteEditStatus, readonly prNumber?: number | null, readonly mergedSha?: string | null, readonly error?: string | null, readonly publishStartedAt?: string | null, readonly publishedAt?: string | null, readonly createdAt: string, readonly updatedAt: string, readonly changes: ReadonlyArray<{ readonly __typename?: 'SiteChange', readonly slotId: string, readonly kind: SiteSlotKind, readonly before: string, readonly after: string }> } };
+
 export type GetMeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -1537,6 +1731,28 @@ export const DashboardProjectFragmentDoc = gql`
     ${ProjectDisplayFragmentDoc}
 ${ProjectRequestDisplayFragmentDoc}
 ${UserDisplayFragmentDoc}`;
+export const SiteEditFieldsFragmentDoc = gql`
+    fragment SiteEditFields on SiteEdit {
+  id
+  projectId
+  createdBy
+  source
+  status
+  changes {
+    slotId
+    kind
+    before
+    after
+  }
+  prNumber
+  mergedSha
+  error
+  publishStartedAt
+  publishedAt
+  createdAt
+  updatedAt
+}
+    `;
 export const SubmitContactFormDocument = gql`
     mutation SubmitContactForm($input: ContactFormInput!) {
   submitContactForm(input: $input) {
@@ -3458,6 +3674,261 @@ export function useUpdateProjectRequestStatusMutation(baseOptions?: ApolloReactH
         return ApolloReactHooks.useMutation<UpdateProjectRequestStatusMutation, UpdateProjectRequestStatusMutationVariables>(UpdateProjectRequestStatusDocument, options);
       }
 export type UpdateProjectRequestStatusMutationHookResult = ReturnType<typeof useUpdateProjectRequestStatusMutation>;
+export const GetSiteEditorDocument = gql`
+    query GetSiteEditor($projectId: ID!) {
+  siteEditor(projectId: $projectId) {
+    access {
+      canOpen
+      canEditText
+      canReplacePhoto
+      canEditGallery
+      canRequestAiChange
+      canRequestQuote
+    }
+    setup {
+      bridgeInstalled
+      imageHostAllowed
+      aiWorkflowPresent
+    }
+    manifest {
+      commitSha
+      indexedAt
+      slots {
+        id
+        kind
+        value
+        context
+      }
+    }
+    draft {
+      ...SiteEditFields
+    }
+    staleSlotIds
+    inProgress {
+      ...SiteEditFields
+    }
+    latestFailed {
+      ...SiteEditFields
+    }
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useGetSiteEditorQuery__
+ *
+ * To run a query within a React component, call `useGetSiteEditorQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetSiteEditorQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetSiteEditorQuery({
+ *   variables: {
+ *      projectId: // value for 'projectId'
+ *   },
+ * });
+ */
+export function useGetSiteEditorQuery(baseOptions: ApolloReactHooks.QueryHookOptions<GetSiteEditorQuery, GetSiteEditorQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetSiteEditorQuery, GetSiteEditorQueryVariables>(GetSiteEditorDocument, options);
+      }
+export function useGetSiteEditorLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetSiteEditorQuery, GetSiteEditorQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetSiteEditorQuery, GetSiteEditorQueryVariables>(GetSiteEditorDocument, options);
+        }
+export type GetSiteEditorQueryHookResult = ReturnType<typeof useGetSiteEditorQuery>;
+export type GetSiteEditorLazyQueryHookResult = ReturnType<typeof useGetSiteEditorLazyQuery>;
+export const GetSiteEditDocument = gql`
+    query GetSiteEdit($id: ID!) {
+  siteEdit(id: $id) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useGetSiteEditQuery__
+ *
+ * To run a query within a React component, call `useGetSiteEditQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetSiteEditQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetSiteEditQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useGetSiteEditQuery(baseOptions: ApolloReactHooks.QueryHookOptions<GetSiteEditQuery, GetSiteEditQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetSiteEditQuery, GetSiteEditQueryVariables>(GetSiteEditDocument, options);
+      }
+export function useGetSiteEditLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetSiteEditQuery, GetSiteEditQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetSiteEditQuery, GetSiteEditQueryVariables>(GetSiteEditDocument, options);
+        }
+export type GetSiteEditQueryHookResult = ReturnType<typeof useGetSiteEditQuery>;
+export type GetSiteEditLazyQueryHookResult = ReturnType<typeof useGetSiteEditLazyQuery>;
+export const GetSiteEditsDocument = gql`
+    query GetSiteEdits($projectId: ID!) {
+  siteEdits(projectId: $projectId) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useGetSiteEditsQuery__
+ *
+ * To run a query within a React component, call `useGetSiteEditsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetSiteEditsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetSiteEditsQuery({
+ *   variables: {
+ *      projectId: // value for 'projectId'
+ *   },
+ * });
+ */
+export function useGetSiteEditsQuery(baseOptions: ApolloReactHooks.QueryHookOptions<GetSiteEditsQuery, GetSiteEditsQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useQuery<GetSiteEditsQuery, GetSiteEditsQueryVariables>(GetSiteEditsDocument, options);
+      }
+export function useGetSiteEditsLazyQuery(baseOptions?: ApolloReactHooks.LazyQueryHookOptions<GetSiteEditsQuery, GetSiteEditsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return ApolloReactHooks.useLazyQuery<GetSiteEditsQuery, GetSiteEditsQueryVariables>(GetSiteEditsDocument, options);
+        }
+export type GetSiteEditsQueryHookResult = ReturnType<typeof useGetSiteEditsQuery>;
+export type GetSiteEditsLazyQueryHookResult = ReturnType<typeof useGetSiteEditsLazyQuery>;
+export const SaveSiteDraftDocument = gql`
+    mutation SaveSiteDraft($projectId: ID!, $changes: [SiteChangeInput!]!) {
+  saveSiteDraft(projectId: $projectId, changes: $changes) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useSaveSiteDraftMutation__
+ *
+ * To run a mutation, you first call `useSaveSiteDraftMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSaveSiteDraftMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [saveSiteDraftMutation, { data, loading, error }] = useSaveSiteDraftMutation({
+ *   variables: {
+ *      projectId: // value for 'projectId'
+ *      changes: // value for 'changes'
+ *   },
+ * });
+ */
+export function useSaveSiteDraftMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<SaveSiteDraftMutation, SaveSiteDraftMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<SaveSiteDraftMutation, SaveSiteDraftMutationVariables>(SaveSiteDraftDocument, options);
+      }
+export type SaveSiteDraftMutationHookResult = ReturnType<typeof useSaveSiteDraftMutation>;
+export const PublishSiteEditDocument = gql`
+    mutation PublishSiteEdit($id: ID!) {
+  publishSiteEdit(id: $id) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __usePublishSiteEditMutation__
+ *
+ * To run a mutation, you first call `usePublishSiteEditMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `usePublishSiteEditMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [publishSiteEditMutation, { data, loading, error }] = usePublishSiteEditMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function usePublishSiteEditMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<PublishSiteEditMutation, PublishSiteEditMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<PublishSiteEditMutation, PublishSiteEditMutationVariables>(PublishSiteEditDocument, options);
+      }
+export type PublishSiteEditMutationHookResult = ReturnType<typeof usePublishSiteEditMutation>;
+export const DiscardSiteEditDocument = gql`
+    mutation DiscardSiteEdit($id: ID!) {
+  discardSiteEdit(id: $id) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useDiscardSiteEditMutation__
+ *
+ * To run a mutation, you first call `useDiscardSiteEditMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useDiscardSiteEditMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [discardSiteEditMutation, { data, loading, error }] = useDiscardSiteEditMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useDiscardSiteEditMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<DiscardSiteEditMutation, DiscardSiteEditMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<DiscardSiteEditMutation, DiscardSiteEditMutationVariables>(DiscardSiteEditDocument, options);
+      }
+export type DiscardSiteEditMutationHookResult = ReturnType<typeof useDiscardSiteEditMutation>;
+export const RevertSiteEditDocument = gql`
+    mutation RevertSiteEdit($id: ID!) {
+  revertSiteEdit(id: $id) {
+    ...SiteEditFields
+  }
+}
+    ${SiteEditFieldsFragmentDoc}`;
+
+/**
+ * __useRevertSiteEditMutation__
+ *
+ * To run a mutation, you first call `useRevertSiteEditMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useRevertSiteEditMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [revertSiteEditMutation, { data, loading, error }] = useRevertSiteEditMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useRevertSiteEditMutation(baseOptions?: ApolloReactHooks.MutationHookOptions<RevertSiteEditMutation, RevertSiteEditMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return ApolloReactHooks.useMutation<RevertSiteEditMutation, RevertSiteEditMutationVariables>(RevertSiteEditDocument, options);
+      }
+export type RevertSiteEditMutationHookResult = ReturnType<typeof useRevertSiteEditMutation>;
 export const GetMeDocument = gql`
     query GetMe {
   me {

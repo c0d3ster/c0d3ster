@@ -6,6 +6,7 @@ import { LeadService } from './LeadService'
 import { ProjectInferenceService } from './ProjectInferenceService'
 import { ProjectRequestService } from './ProjectRequestService'
 import { ProjectService } from './ProjectService'
+import { SiteEditorService } from './SiteEditorService'
 import { SubscriptionService } from './SubscriptionService'
 import { UserService } from './UserService'
 
@@ -21,6 +22,7 @@ export const contactService = new ContactService()
 export const projectInferenceService = new ProjectInferenceService()
 export const invoiceService = new InvoiceService(fileService)
 export const subscriptionService = new SubscriptionService()
+export const siteEditorService = new SiteEditorService()
 export const leadService = new LeadService(
   undefined,
   () => fileService,
@@ -36,6 +38,7 @@ export type {
   ProjectInferenceService,
   ProjectRequestService,
   ProjectService,
+  SiteEditorService,
   SubscriptionService,
   UserService,
 }
