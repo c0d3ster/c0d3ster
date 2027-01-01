@@ -8,6 +8,8 @@ import {
   ProjectPriority,
   ProjectStatus,
   ProjectType,
+  SiteEditSource,
+  SiteEditStatus,
   SitePlan,
   UserRole,
 } from '@/graphql/schema'
@@ -73,4 +75,14 @@ export const leadKindEnum = pgEnum(
 export const leadStatusEnum = pgEnum(
   'lead_status',
   Object.values(LeadStatus) as [LeadStatus, ...LeadStatus[]]
+)
+
+// Site editor enums - derived from GraphQL schema
+export const siteEditSourceEnum = pgEnum(
+  'site_edit_source',
+  Object.values(SiteEditSource) as [SiteEditSource, ...SiteEditSource[]]
+)
+export const siteEditStatusEnum = pgEnum(
+  'site_edit_status',
+  Object.values(SiteEditStatus) as [SiteEditStatus, ...SiteEditStatus[]]
 )
