@@ -1,10 +1,18 @@
+import { eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import sodium from 'libsodium-wrappers'
 import { Buffer } from 'node:buffer'
 import { createSign } from 'node:crypto'
+import { z } from 'zod'
 
+import { db } from '@/libs/DB'
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
+import { schemas } from '@/models'
+
+import type { CommitDeployment, DeployState } from './VercelService'
+
+import { readVercelDeployment } from './VercelService'
 
 const GITHUB_API = 'https://api.github.com'
 
@@ -283,4 +291,648 @@ export async function deleteRepo(repoName: string): Promise<void> {
   }
 
   logger.info('GitHub repo deleted', { repoName })
+}
+
+// This repo. The server must never edit itself, whatever a project row says.
+const OWN_REPO = 'c0d3ster'
+const MAX_PARALLEL_READS = 10
+const PAGE_SIZE = 100
+
+type ClientRepo = {
+  name: string
+  url: string
+  headers: Record<string, string>
+}
+
+const refuseRepo = (projectId: string, reason: string): never => {
+  logger.error('Client repo refused', { projectId, reason })
+  throw new GraphQLError(`This project's repository can't be used: ${reason}`, {
+    extensions: { code: 'GITHUB_REPO_REFUSED' },
+  })
+}
+
+/**
+ * The one way to reach a client repo. Callers pass a project, never a repo, so
+ * only a repo saved as a project's `repositoryUrl` can be read or changed.
+ */
+const getClientRepo = async (projectId: string): Promise<ClientRepo> => {
+  const TOKEN = Env.GITHUB_TOKEN
+  const ORG = Env.GITHUB_ORG
+  const TEMPLATE_REPO = Env.GITHUB_TEMPLATE_REPO
+
+  if (!TOKEN || !ORG || !TEMPLATE_REPO) {
+    throw new GraphQLError('GitHub is not configured on this server', {
+      extensions: { code: 'GITHUB_NOT_CONFIGURED' },
+    })
+  }
+
+  const [project] = await db
+    .select({ repositoryUrl: schemas.projects.repositoryUrl })
+    .from(schemas.projects)
+    .where(eq(schemas.projects.id, projectId))
+  if (!project?.repositoryUrl) {
+    return refuseRepo(projectId, 'the project has no repository')
+  }
+
+  const match =
+    /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(
+      project.repositoryUrl
+    )
+  const [, owner, name] = match ?? []
+  // A name of only dots would change which API path is called
+  if (!owner || !name || /^\.+$/.test(name)) {
+    return refuseRepo(projectId, 'not a GitHub repository URL')
+  }
+  if (owner.toLowerCase() !== ORG.toLowerCase()) {
+    return refuseRepo(projectId, 'outside the GitHub organization')
+  }
+  if ([OWN_REPO, TEMPLATE_REPO.toLowerCase()].includes(name.toLowerCase())) {
+    return refuseRepo(projectId, 'not a client repository')
+  }
+
+  return {
+    name,
+    url: `${GITHUB_API}/repos/${ORG}/${name}`,
+    headers: githubHeaders(TOKEN),
+  }
+}
+
+const sendToRepo = (
+  repo: ClientRepo,
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
+  body?: unknown
+): Promise<Response> =>
+  fetch(`${repo.url}${path}`, {
+    method,
+    headers: repo.headers,
+    // GitHub redirects a renamed repo's old name, which could lead to a refused repo
+    redirect: 'manual',
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+
+const failRequest = (
+  repo: ClientRepo,
+  action: string,
+  details: Record<string, unknown>
+): never => {
+  logger.error('GitHub request failed', { repo: repo.name, action, ...details })
+  throw new GraphQLError(`GitHub request failed: ${action}`, {
+    extensions: { code: 'GITHUB_REQUEST_FAILED' },
+  })
+}
+
+const failResponse = async (
+  repo: ClientRepo,
+  action: string,
+  res: Response
+): Promise<never> =>
+  failRequest(repo, action, { status: res.status, body: await res.text() })
+
+const parseResponse = async <Schema extends z.ZodType>(
+  repo: ClientRepo,
+  action: string,
+  res: Response,
+  schema: Schema
+): Promise<z.infer<Schema>> => {
+  if (!res.ok) return failResponse(repo, action, res)
+
+  const parsed = schema.safeParse(await res.json())
+  if (!parsed.success) {
+    return failRequest(repo, action, { error: z.prettifyError(parsed.error) })
+  }
+  return parsed.data
+}
+
+const readFromRepo = async <Schema extends z.ZodType>(
+  repo: ClientRepo,
+  action: string,
+  path: string,
+  schema: Schema
+): Promise<z.infer<Schema>> =>
+  parseResponse(repo, action, await sendToRepo(repo, path), schema)
+
+const refPath = (branch: string): string =>
+  `heads/${branch.split('/').map(encodeURIComponent).join('/')}`
+
+const shaSchema = z.object({ sha: z.string().min(1) })
+
+type BranchHead = { branch: string; sha: string }
+
+export const readDefaultBranchHead = async (
+  projectId: string
+): Promise<BranchHead> => {
+  const repo = await getClientRepo(projectId)
+  const { default_branch: branch } = await readFromRepo(
+    repo,
+    'read repository',
+    '',
+    z.object({ default_branch: z.string().min(1) })
+  )
+  const { object } = await readFromRepo(
+    repo,
+    'read default branch',
+    `/git/ref/${refPath(branch)}`,
+    z.object({ object: shaSchema })
+  )
+  return { branch, sha: object.sha }
+}
+
+// `sha` is the file's blob, not a commit
+type RepoFile = { path: string; sha: string }
+
+const SYMLINK_MODE = '120000'
+
+/**
+ * Lists the files at a commit, without their content. `paths` are files or
+ * folders from the repo root; leave it out to list everything.
+ */
+export const listRepoFiles = async (
+  projectId: string,
+  commitSha: string,
+  paths?: string[]
+): Promise<RepoFile[]> => {
+  const repo = await getClientRepo(projectId)
+  const { tree, truncated } = await readFromRepo(
+    repo,
+    'list files',
+    `/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
+    z.object({
+      truncated: z.boolean(),
+      tree: z.array(
+        z.object({
+          path: z.string(),
+          mode: z.string(),
+          type: z.string(),
+          sha: z.string(),
+        })
+      ),
+    })
+  )
+  if (truncated) {
+    return failRequest(repo, 'list files', { error: 'The list is truncated' })
+  }
+
+  const roots = paths?.map((path) => path.replace(/\/+$/, ''))
+  return tree
+    .filter(({ type, mode }) => type === 'blob' && mode !== SYMLINK_MODE)
+    .filter(
+      ({ path }) =>
+        !roots ||
+        roots.some((root) => path === root || path.startsWith(`${root}/`))
+    )
+    .map(({ path, sha }) => ({ path, sha }))
+}
+
+/** Fetches the content of files from `listRepoFiles`, keyed by path. */
+export const fetchRepoFiles = async (
+  projectId: string,
+  files: RepoFile[]
+): Promise<Map<string, string>> => {
+  const repo = await getClientRepo(projectId)
+  // Fails on anything that isn't text, which would be damaged when written back
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+  const fetchFile = async ({
+    path,
+    sha,
+  }: RepoFile): Promise<[string, string]> => {
+    const { content } = await readFromRepo(
+      repo,
+      'read file',
+      `/git/blobs/${encodeURIComponent(sha)}`,
+      z.object({ content: z.string(), encoding: z.literal('base64') })
+    )
+    try {
+      return [path, decoder.decode(Buffer.from(content, 'base64'))]
+    } catch {
+      return failRequest(repo, 'read file', { path, error: 'Not UTF-8 text' })
+    }
+  }
+
+  const contents = new Map<string, string>()
+  for (let start = 0; start < files.length; start += MAX_PARALLEL_READS) {
+    const batch = files.slice(start, start + MAX_PARALLEL_READS)
+    for (const [path, content] of await Promise.all(batch.map(fetchFile))) {
+      contents.set(path, content)
+    }
+  }
+  return contents
+}
+
+/**
+ * Built only from a count, so client text can't break commitlint or start a
+ * release. An undo is a plain chore too: `revert:` would release.
+ */
+export const contentCommitMessage = (
+  fileCount: number,
+  isUndo = false
+): string => {
+  const files = fileCount === 1 ? '1 file' : `${fileCount} files`
+  return `chore(content): ${isUndo ? 'undo edits in' : 'update'} ${files}`
+}
+
+const assertWritablePath = (path: string): void => {
+  const segments = path.split('/')
+  const isMalformed =
+    path.includes('\\') ||
+    segments.some((segment) => ['', '.', '..'].includes(segment))
+  const isProtected = ['.github', '.git'].includes(
+    segments[0]?.toLowerCase() ?? ''
+  )
+  if (!isMalformed && !isProtected) return
+
+  throw new GraphQLError(`This file can't be changed: ${path}`, {
+    extensions: { code: 'GITHUB_PATH_REFUSED' },
+  })
+}
+
+type ContentBranchInput = {
+  // New branch to create
+  branch: string
+  // Commit to build on
+  baseSha: string
+  // Full new content of each file
+  files: { path: string; content: string }[]
+  isUndo?: boolean
+}
+
+/** Creates a branch holding one commit with all the files, and returns that commit's SHA. */
+export const createContentBranch = async (
+  projectId: string,
+  { branch, baseSha, files, isUndo }: ContentBranchInput
+): Promise<string> => {
+  const repo = await getClientRepo(projectId)
+  if (files.length === 0) {
+    throw new GraphQLError('There are no files to change', {
+      extensions: { code: 'GITHUB_NO_FILES' },
+    })
+  }
+  files.forEach(({ path }) => assertWritablePath(path))
+
+  const base = await readFromRepo(
+    repo,
+    'read base commit',
+    `/git/commits/${encodeURIComponent(baseSha)}`,
+    z.object({ tree: shaSchema })
+  )
+  const tree = await parseResponse(
+    repo,
+    'create tree',
+    await sendToRepo(repo, '/git/trees', 'POST', {
+      base_tree: base.tree.sha,
+      tree: files.map(({ path, content }) => ({
+        path,
+        mode: '100644',
+        type: 'blob',
+        content,
+      })),
+    }),
+    shaSchema
+  )
+  const commit = await parseResponse(
+    repo,
+    'create commit',
+    await sendToRepo(repo, '/git/commits', 'POST', {
+      message: contentCommitMessage(files.length, isUndo),
+      tree: tree.sha,
+      parents: [baseSha],
+    }),
+    shaSchema
+  )
+  // Last, so a failure above leaves no branch behind
+  const refRes = await sendToRepo(repo, '/git/refs', 'POST', {
+    ref: `refs/heads/${branch}`,
+    sha: commit.sha,
+  })
+  if (!refRes.ok) return failResponse(repo, 'create branch', refRes)
+
+  logger.info('Content branch created', { repo: repo.name, branch })
+  return commit.sha
+}
+
+type PullRequestInput = {
+  branch: string
+  // Branch to merge into
+  base: string
+  title: string
+  body: string
+}
+
+type OpenedPullRequest = { number: number; url: string }
+
+export const openPullRequest = async (
+  projectId: string,
+  { branch, base, title, body }: PullRequestInput
+): Promise<OpenedPullRequest> => {
+  const repo = await getClientRepo(projectId)
+  const { number, html_url: url } = await parseResponse(
+    repo,
+    'open pull request',
+    await sendToRepo(repo, '/pulls', 'POST', {
+      head: branch,
+      base,
+      title,
+      body,
+    }),
+    z.object({ number: z.number().int(), html_url: z.string() })
+  )
+  return { number, url }
+}
+
+type CommitChecks = {
+  state: 'pending' | 'success' | 'failure'
+  // Names of the checks that failed
+  failed: string[]
+}
+
+const PASSING_CONCLUSIONS = ['success', 'neutral', 'skipped']
+
+const runSchema = z.object({
+  name: z.string().nullish(),
+  status: z.string().nullable(),
+  conclusion: z.string().nullable(),
+})
+
+type CheckResult = { name: string; state: CommitChecks['state'] }
+
+const toCheckResult = ({
+  name,
+  status,
+  conclusion,
+}: z.infer<typeof runSchema>): CheckResult => {
+  const label = name ?? 'Unnamed check'
+  if (status !== 'completed') return { name: label, state: 'pending' }
+  const passed = PASSING_CONCLUSIONS.includes(conclusion ?? '')
+  return { name: label, state: passed ? 'success' : 'failure' }
+}
+
+const failedNames = (checks: CheckResult[]): string[] =>
+  checks.filter(({ state }) => state === 'failure').map(({ name }) => name)
+
+/**
+ * Combines check runs, workflow runs and commit statuses. Workflow runs are
+ * needed even when check runs are readable: a job that `needs` another has no
+ * check run until that one ends, so the check runs alone can all look finished
+ * halfway through.
+ */
+export const readCommitChecks = async (
+  projectId: string,
+  commitSha: string
+): Promise<CommitChecks> => {
+  const repo = await getClientRepo(projectId)
+  const sha = encodeURIComponent(commitSha)
+
+  // A partial list could hide a failure, so refuse to judge from one
+  const assertComplete = (total: number, read: number): void => {
+    if (total > read) {
+      failRequest(repo, 'read checks', { error: `${total} checks, read ${read}` })
+    }
+  }
+
+  const readCheckRuns = async (): Promise<CheckResult[]> => {
+    const res = await sendToRepo(
+      repo,
+      `/commits/${sha}/check-runs?per_page=${PAGE_SIZE}`
+    )
+    // Fine-grained tokens may not be able to read check runs; workflow runs cover it
+    if (res.status === 403) return []
+    const { total_count: total, check_runs: runs } = await parseResponse(
+      repo,
+      'read check runs',
+      res,
+      z.object({ total_count: z.number(), check_runs: z.array(runSchema) })
+    )
+    assertComplete(total, runs.length)
+    return runs.map(toCheckResult)
+  }
+
+  const readWorkflowRuns = async (): Promise<CheckResult[]> => {
+    const { total_count: total, workflow_runs: runs } = await readFromRepo(
+      repo,
+      'read workflow runs',
+      `/actions/runs?head_sha=${sha}&per_page=${PAGE_SIZE}`,
+      z.object({ total_count: z.number(), workflow_runs: z.array(runSchema) })
+    )
+    assertComplete(total, runs.length)
+    return runs.map(toCheckResult)
+  }
+
+  const readStatuses = async (): Promise<CheckResult[]> => {
+    const { total_count: total, statuses } = await readFromRepo(
+      repo,
+      'read commit statuses',
+      `/commits/${sha}/status?per_page=${PAGE_SIZE}`,
+      z.object({
+        total_count: z.number(),
+        statuses: z.array(
+          z.object({
+            context: z.string(),
+            state: z.enum(['pending', 'success', 'failure', 'error']),
+          })
+        ),
+      })
+    )
+    assertComplete(total, statuses.length)
+    return statuses.map(({ context, state }) => ({
+      name: context,
+      state: state === 'error' ? 'failure' : state,
+    }))
+  }
+
+  const [checkRuns, workflowRuns, statuses] = await Promise.all([
+    readCheckRuns(),
+    readWorkflowRuns(),
+    readStatuses(),
+  ])
+
+  // A failed job also fails its workflow, so name the workflow only when no job is known
+  const failedJobs = failedNames(checkRuns)
+  const failed = [
+    ...new Set([
+      ...(failedJobs.length > 0 ? failedJobs : failedNames(workflowRuns)),
+      ...failedNames(statuses),
+    ]),
+  ]
+  if (failed.length > 0) return { state: 'failure', failed }
+
+  const all = [...checkRuns, ...workflowRuns, ...statuses]
+  const isPending =
+    all.length === 0 || all.some(({ state }) => state === 'pending')
+  return { state: isPending ? 'pending' : 'success', failed: [] }
+}
+
+const pullRequestSchema = z.object({
+  state: z.enum(['open', 'closed']),
+  merged: z.boolean(),
+  merge_commit_sha: z.string().nullable(),
+  mergeable: z.boolean().nullable(),
+  rebaseable: z.boolean().nullish(),
+  head: z.object({
+    ref: z.string(),
+    sha: z.string(),
+    // Null when the fork it came from was deleted
+    repo: z.object({ full_name: z.string() }).nullable(),
+  }),
+  base: z.object({
+    repo: z.object({ full_name: z.string(), default_branch: z.string() }),
+  }),
+})
+
+const readPullRequest = (
+  repo: ClientRepo,
+  prNumber: number
+): Promise<z.infer<typeof pullRequestSchema>> =>
+  readFromRepo(
+    repo,
+    'read pull request',
+    `/pulls/${prNumber}`,
+    pullRequestSchema
+  )
+
+type MergeResult =
+  // `sha` is the new commit on the base branch
+  | { status: 'merged'; sha: string }
+  | { status: 'conflict' }
+  // The branch no longer ends at the commit that was checked
+  | { status: 'head_changed' }
+  // GitHub refused for another reason, such as a base branch that just moved. May work later.
+  | { status: 'not_ready'; reason: string }
+
+/**
+ * Rebase merges a pull request, only if its head is still `headSha`. Safe to
+ * repeat: a pull request already merged at that commit counts as merged.
+ */
+export const mergePullRequest = async (
+  projectId: string,
+  prNumber: number,
+  headSha: string
+): Promise<MergeResult> => {
+  const repo = await getClientRepo(projectId)
+  const action = 'merge pull request'
+  const res = await sendToRepo(repo, `/pulls/${prNumber}/merge`, 'PUT', {
+    merge_method: 'rebase',
+    sha: headSha,
+  })
+  if (res.status !== 405 && res.status !== 409) {
+    const { sha } = await parseResponse(repo, action, res, shaSchema)
+    logger.info('Pull request merged', { repo: repo.name, prNumber, sha })
+    return { status: 'merged', sha }
+  }
+
+  // GitHub answers the same way for several causes, so the pull request tells them apart
+  const reason = await res.text()
+  const pr = await readPullRequest(repo, prNumber)
+  logger.warn('Pull request not merged', { repo: repo.name, prNumber, reason })
+  if (pr.head.sha !== headSha) return { status: 'head_changed' }
+  if (pr.merged && pr.merge_commit_sha) {
+    return { status: 'merged', sha: pr.merge_commit_sha }
+  }
+  if (pr.state === 'closed') {
+    return failRequest(repo, action, { prNumber, error: 'It is closed' })
+  }
+  if (pr.mergeable === false || pr.rebaseable === false) {
+    return { status: 'conflict' }
+  }
+  return { status: 'not_ready', reason }
+}
+
+/** Closes a pull request if it is still open, and deletes its branch. Safe to repeat. */
+export const closePullRequest = async (
+  projectId: string,
+  prNumber: number
+): Promise<void> => {
+  const repo = await getClientRepo(projectId)
+  const { state, head, base } = await readPullRequest(repo, prNumber)
+  const isOwnBranch = head.repo?.full_name === base.repo.full_name
+
+  if (isOwnBranch && head.ref === base.repo.default_branch) {
+    throw new GraphQLError("The default branch can't be deleted", {
+      extensions: { code: 'GITHUB_BRANCH_REFUSED' },
+    })
+  }
+
+  if (state === 'open') {
+    const res = await sendToRepo(repo, `/pulls/${prNumber}`, 'PATCH', {
+      state: 'closed',
+    })
+    if (!res.ok) return failResponse(repo, 'close pull request', res)
+  }
+
+  // A branch in a fork isn't ours to delete
+  if (!isOwnBranch) return
+
+  const res = await sendToRepo(
+    repo,
+    `/git/refs/${refPath(head.ref)}`,
+    'DELETE'
+  )
+  if (res.ok || res.status === 404) return
+  const body = await res.text()
+  // GitHub's answer for a branch that is already gone
+  if (res.status === 422 && body.includes('Reference does not exist')) return
+  failRequest(repo, 'delete branch', { status: res.status, body })
+}
+
+const DEPLOY_STATES: Record<string, DeployState> = {
+  success: 'success',
+  // Was live until a newer deployment replaced it
+  inactive: 'success',
+  failure: 'failure',
+  error: 'failure',
+}
+
+/**
+ * Reads how a commit was deployed: its preview URL, once ready, and its
+ * production state. Asks Vercel when GitHub has no deployment for the commit.
+ */
+export const readCommitDeployment = async (
+  projectId: string,
+  commitSha: string
+): Promise<CommitDeployment> => {
+  const repo = await getClientRepo(projectId)
+  const deployments = await readFromRepo(
+    repo,
+    'list deployments',
+    `/deployments?sha=${encodeURIComponent(commitSha)}&per_page=${PAGE_SIZE}`,
+    z.array(z.object({ id: z.number(), environment: z.string() }))
+  )
+
+  // Newest first. Vercel names them "Preview" and "Production", with the project added when a
+  // repo has several. Others, such as github-pages, are not the site.
+  const preview = deployments.find(({ environment }) =>
+    /^preview\b/i.test(environment)
+  )
+  const production = deployments.find(({ environment }) =>
+    /^production\b/i.test(environment)
+  )
+  if (!preview && !production) {
+    return readVercelDeployment(repo.name, commitSha)
+  }
+
+  const readStatus = async (
+    id: number
+  ): Promise<{ state: DeployState; url: string | null }> => {
+    const [latest] = await readFromRepo(
+      repo,
+      'read deployment status',
+      `/deployments/${id}/statuses?per_page=1`,
+      z.array(
+        z.object({ state: z.string(), environment_url: z.string().nullish() })
+      )
+    )
+    return {
+      state: DEPLOY_STATES[latest?.state ?? ''] ?? 'pending',
+      url: latest?.environment_url || null,
+    }
+  }
+
+  const [previewStatus, productionStatus] = await Promise.all([
+    preview ? readStatus(preview.id) : null,
+    production ? readStatus(production.id) : null,
+  ])
+  return {
+    previewUrl: previewStatus?.state === 'success' ? previewStatus.url : null,
+    production: productionStatus?.state ?? 'none',
+  }
 }

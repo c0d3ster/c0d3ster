@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql'
+import { z } from 'zod'
 
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
@@ -126,4 +127,90 @@ export async function deleteVercelProject(projectName: string): Promise<void> {
   }
 
   logger.info('Vercel project deleted', { projectName })
+}
+
+// `none` means there is no production deployment for the commit yet
+export type DeployState = 'none' | 'pending' | 'success' | 'failure'
+
+export type CommitDeployment = {
+  // Null until the preview is ready, or when there is none
+  previewUrl: string | null
+  production: DeployState
+}
+
+const deploymentsSchema = z.object({
+  deployments: z.array(
+    z.object({
+      url: z.string(),
+      readyState: z.string(),
+      readySubstate: z.string().nullish(),
+      target: z.string().nullish(),
+      meta: z.record(z.string(), z.unknown()).nullish(),
+    })
+  ),
+})
+
+type VercelDeployment = z.infer<typeof deploymentsSchema>['deployments'][number]
+
+const toDeployState = ({
+  readyState,
+  readySubstate,
+}: VercelDeployment): DeployState => {
+  // Staged is built but not serving the production domain
+  if (readyState === 'READY') {
+    return readySubstate === 'STAGED' ? 'pending' : 'success'
+  }
+  return ['ERROR', 'CANCELED', 'DELETED', 'BLOCKED'].includes(readyState)
+    ? 'failure'
+    : 'pending'
+}
+
+/** Reads how a commit of a `GITHUB_ORG` repo was deployed, for repos without GitHub deployments. */
+export const readVercelDeployment = async (
+  repoName: string,
+  commitSha: string
+): Promise<CommitDeployment> => {
+  const TOKEN = Env.VERCEL_TOKEN
+  const ORG = Env.GITHUB_ORG
+
+  if (!TOKEN) {
+    throw new GraphQLError('Vercel is not configured on this server', {
+      extensions: { code: 'VERCEL_NOT_CONFIGURED' },
+    })
+  }
+
+  const fail = (details: Record<string, unknown>): never => {
+    logger.error('Vercel deployment lookup failed', { repoName, ...details })
+    throw new GraphQLError('Vercel deployment lookup failed', {
+      extensions: { code: 'VERCEL_DEPLOYMENT_LOOKUP_FAILED' },
+    })
+  }
+
+  const res = await fetch(
+    `${VERCEL_API}/v7/deployments?sha=${encodeURIComponent(commitSha)}&limit=100`,
+    { headers: { Authorization: `Bearer ${TOKEN}` } }
+  )
+  if (!res.ok) return fail({ status: res.status, body: await res.text() })
+
+  const parsed = deploymentsSchema.safeParse(await res.json())
+  if (!parsed.success) return fail({ error: z.prettifyError(parsed.error) })
+
+  // The Vercel project may be named differently from the repo, so match on the commit's repo.
+  // Newest first.
+  const repo = `${ORG}/${repoName}`.toLowerCase()
+  const deployments = parsed.data.deployments.filter(
+    ({ meta }) =>
+      meta?.githubCommitSha === commitSha &&
+      `${meta.githubCommitOrg}/${meta.githubCommitRepo}`.toLowerCase() === repo
+  )
+  const production = deployments.find(({ target }) => target === 'production')
+  const preview = deployments.find(({ target }) => !target)
+
+  return {
+    previewUrl:
+      preview && toDeployState(preview) === 'success'
+        ? `https://${preview.url}`
+        : null,
+    production: production ? toDeployState(production) : 'none',
+  }
 }
