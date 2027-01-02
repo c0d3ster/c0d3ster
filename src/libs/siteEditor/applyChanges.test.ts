@@ -222,6 +222,21 @@ export const d = ['Four', \`Five\`, "Six"]
       ).toEqual(rejection)
     })
 
+    it('a change that leaves the source as it was', () => {
+      const source = 'const a = <p>Hello<b>World</b></p>'
+      const [hello] = slotsOf(source)
+      if (!hello) throw new Error('Expected a slot')
+
+      expect(reject([hello], [changeTo(hello, 'Hello ')], source)).toEqual({
+        ok: false,
+        reason: 'no_change',
+        slotId: hello.id,
+      })
+      expect(reject([one], [changeTo(one, 'One')])).toMatchObject({
+        reason: 'no_change',
+      })
+    })
+
     it('a list slot', () => {
       expect(
         reject([{ ...one, syntax: 'array' }], [changeTo(one, 'New')])

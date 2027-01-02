@@ -17,6 +17,8 @@ type ChangeRejection =
   | 'bad_offsets'
   // The source no longer holds the change's `before`
   | 'value_changed'
+  // The source would stay exactly as it is
+  | 'no_change'
   | 'overlapping_changes'
   | 'invalid_result'
 
@@ -226,6 +228,10 @@ export const applyChanges = ({
   const replacements: Replacement[] = []
   for (const change of checked) {
     const replacement = replaceSlot(content, braces, unbraceable, change)
+    const { slotId, start, end, source } = replacement
+    if (content.slice(start, end) === source) {
+      return { ok: false, reason: 'no_change', slotId }
+    }
     replacements.push(replacement)
   }
 
