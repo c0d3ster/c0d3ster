@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql'
+import { z } from 'zod'
 
 import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
@@ -126,4 +127,165 @@ export async function deleteVercelProject(projectName: string): Promise<void> {
   }
 
   logger.info('Vercel project deleted', { projectName })
+}
+
+// `none` means there is no production deployment for the commit yet
+export type DeployState = 'none' | 'pending' | 'success' | 'failure'
+
+export type CommitDeployment = {
+  // Null until the preview is ready, or when there is none
+  previewUrl: string | null
+  production: DeployState
+}
+
+// A cancelled build says nothing by itself: a newer commit may have replaced it
+export type BuildState = DeployState | 'cancelled'
+
+/** One state for a commit built by several projects: any failure or pending build counts. */
+export const combineDeployStates = (states: DeployState[]): DeployState => {
+  if (states.includes('failure')) return 'failure'
+  if (states.includes('pending')) return 'pending'
+  return states.includes('success') ? 'success' : 'none'
+}
+
+/**
+ * What a cancelled production build amounts to, from the newer builds of its
+ * project: they include its commit, so one success means the change is live.
+ */
+export const successorState = (newer: BuildState[]): DeployState => {
+  if (newer.includes('success')) return 'success'
+  return newer.includes('pending') ? 'pending' : 'failure'
+}
+
+const deploymentsSchema = z.object({
+  deployments: z.array(
+    z.object({
+      url: z.string(),
+      // The Vercel project's name and ID
+      name: z.string().nullish(),
+      projectId: z.string().nullish(),
+      created: z.number().nullish(),
+      readyState: z.string(),
+      readySubstate: z.string().nullish(),
+      target: z.string().nullish(),
+      meta: z.record(z.string(), z.unknown()).nullish(),
+    })
+  ),
+})
+
+type VercelDeployment = z.infer<typeof deploymentsSchema>['deployments'][number]
+
+const toDeployState = ({
+  readyState,
+  readySubstate,
+}: VercelDeployment): BuildState => {
+  // Staged is built but not serving the production domain
+  if (readyState === 'READY') {
+    return readySubstate === 'STAGED' ? 'pending' : 'success'
+  }
+  if (readyState === 'CANCELED') return 'cancelled'
+  return ['ERROR', 'DELETED', 'BLOCKED'].includes(readyState)
+    ? 'failure'
+    : 'pending'
+}
+
+/** Reads how a commit of a `GITHUB_ORG` repo was deployed, for repos without GitHub deployments. */
+export const readVercelDeployment = async (
+  repoName: string,
+  commitSha: string
+): Promise<CommitDeployment> => {
+  const TOKEN = Env.VERCEL_TOKEN
+  const ORG = Env.GITHUB_ORG
+
+  if (!TOKEN) {
+    throw new GraphQLError('Vercel is not configured on this server', {
+      extensions: { code: 'VERCEL_NOT_CONFIGURED' },
+    })
+  }
+
+  const fail = (details: Record<string, unknown>): never => {
+    logger.error('Vercel deployment lookup failed', { repoName, ...details })
+    throw new GraphQLError('Vercel deployment lookup failed', {
+      extensions: { code: 'VERCEL_DEPLOYMENT_LOOKUP_FAILED' },
+    })
+  }
+
+  // The Vercel project may be named differently from the repo, so match on the commit's repo.
+  // Newest first.
+  const repo = `${ORG}/${repoName}`.toLowerCase()
+  const listDeployments = async (query: string): Promise<VercelDeployment[]> => {
+    const res = await fetch(
+      `${VERCEL_API}/v7/deployments?${query}&limit=100`,
+      { headers: { Authorization: `Bearer ${TOKEN}` } }
+    )
+    if (!res.ok) return fail({ status: res.status, body: await res.text() })
+
+    const parsed = deploymentsSchema.safeParse(await res.json())
+    if (!parsed.success) return fail({ error: z.prettifyError(parsed.error) })
+
+    return parsed.data.deployments.filter(
+      ({ meta }) =>
+        `${meta?.githubCommitOrg}/${meta?.githubCommitRepo}`.toLowerCase() ===
+        repo
+    )
+  }
+
+  const deployments = (
+    await listDeployments(`sha=${encodeURIComponent(commitSha)}`)
+  ).filter(({ meta }) => meta?.githubCommitSha === commitSha)
+
+  // Several Vercel projects can build one repo. The one named after it is the site, as
+  // provisioning creates it; without that one, every project's newest deployment counts.
+  const newestPerProject = (
+    matches: VercelDeployment[]
+  ): VercelDeployment[] => {
+    const own = matches.find(
+      ({ name }) => name?.toLowerCase() === repoName.toLowerCase()
+    )
+    if (own) return [own]
+
+    const newest = new Map<string | null | undefined, VercelDeployment>()
+    for (const deployment of matches) {
+      if (!newest.has(deployment.projectId)) {
+        newest.set(deployment.projectId, deployment)
+      }
+    }
+    return [...newest.values()]
+  }
+
+  const readProductionState = async (
+    deployment: VercelDeployment
+  ): Promise<DeployState> => {
+    const state = toDeployState(deployment)
+    if (state !== 'cancelled') return state
+
+    const { projectId, created } = deployment
+    if (!projectId || !created) return 'failure'
+    const newer = await listDeployments(
+      `projectId=${encodeURIComponent(projectId)}&target=production&since=${created}`
+    )
+    return successorState(
+      newer
+        .filter((other) => (other.created ?? 0) > created)
+        .map(toDeployState)
+    )
+  }
+
+  const previews = newestPerProject(
+    deployments.filter(({ target }) => !target)
+  )
+  const productions = newestPerProject(
+    deployments.filter(({ target }) => target === 'production')
+  )
+  const isPreviewReady = previews.every(
+    (preview) => toDeployState(preview) === 'success'
+  )
+
+  return {
+    previewUrl:
+      isPreviewReady && previews[0] ? `https://${previews[0].url}` : null,
+    production: combineDeployStates(
+      await Promise.all(productions.map(readProductionState))
+    ),
+  }
 }

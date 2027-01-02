@@ -69,7 +69,7 @@ RESEND_API_KEY=your_resend_api_key
 ARCJET_KEY=your_arcjet_key
 
 # Project Provisioning (GitHub)
-GITHUB_TOKEN=your_fine_grained_pat   # needs: Actions, Administration, Contents, Metadata, Secrets (read/write)
+GITHUB_TOKEN=your_fine_grained_pat   # permissions are listed below
 GITHUB_ORG=your_github_org           # defaults to c0d3ster
 GITHUB_TEMPLATE_REPO=your_template   # defaults to nextjs-graphql-template
 # GitHub App that bootstraps new repos (see below)
@@ -84,6 +84,26 @@ VERCEL_TOKEN=your_vercel_personal_access_token
 # Lead discovery ingest (the-modernizer's `pnpm push-run` sends it as a Bearer token; use the same value there)
 DISCOVERY_INGEST_TOKEN=your_random_ingest_token   # e.g. openssl rand -hex 32; unset rejects every push
 ```
+
+#### `GITHUB_TOKEN` permissions
+
+A fine-grained personal access token owned by `GITHUB_ORG`, with access to all repositories so new client repos
+are covered. Repository permissions:
+
+| Permission | Access | Used for |
+|---|---|---|
+| Administration | Read and write | Creating and deleting client repos |
+| Secrets | Read and write | Storing `BOOTSTRAP_TOKEN` |
+| Actions | Read and write | Starting the bootstrap workflow, reading workflow runs before a site edit is merged |
+| Contents | Read and write | Creating repos from the template, reading source files, site edit branches and merges |
+| Pull requests | Read and write | Opening, merging and closing site edit pull requests |
+| Commit statuses | Read | Checking a site edit before it is merged |
+| Deployments | Read | Preview URL and production deploy state |
+| Checks | Read | Naming the failed job. Optional: if the token can't have it, the failed workflow is named instead |
+| Metadata | Read | Required by GitHub |
+
+`VERCEL_TOKEN` is also used to read deployments of client repos that have none on GitHub. Without it, those
+show as not deployed yet.
 
 #### GitHub App for bootstrapping new repos
 
