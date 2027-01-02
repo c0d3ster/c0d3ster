@@ -85,7 +85,7 @@ describe('applyChanges', () => {
     )
     expect(edit(content, { ' b': ' c' })).toBe(content.replace("' b'", "' c'"))
     // Text that ends in an equals sign is not an attribute, and a spaced attribute still is
-    expect(edit("const a = <C b= {'x'}>y={'z'}</C>", { x: 'X', z: 'Z' })).toBe(
+    expect(edit("const a = <C b= {'One'}>y={'z'}</C>", { One: 'X', z: 'Z' })).toBe(
       "const a = <C b= 'X'>y={'Z'}</C>"
     )
     expect(edit("const a = <p>\n  {'x'}\n</p>", { x: 'X' })).toBe(
