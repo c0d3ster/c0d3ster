@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react'
 
+import { ScrollFade, SectionWrapper } from '@/components/atoms'
 import {
-  ScrollFade,
-  SectionWrapper,
-  TypewriterEffect,
-} from '@/components/atoms'
-import { AnimatedHeading, AnimatedParagraph } from '@/components/molecules'
+  AnimatedHeading,
+  AnimatedParagraph,
+  StatusBar,
+} from '@/components/molecules'
 import { BRAND_NAME } from '@/constants'
 
 type HeroSectionProps = {
@@ -79,23 +79,14 @@ export const HeroSection = ({
         </ScrollFade>
 
         {/* Additional Matrix-style info */}
-        <div className='mt-16 font-mono text-sm text-green-600 opacity-40'>
-          <ScrollFade>
-            <p>
-              <TypewriterEffect text='SYSTEM STATUS: ONLINE' speed={50} />
-            </p>
-          </ScrollFade>
-          <ScrollFade>
-            <p>
-              <TypewriterEffect text='CONNECTION: SECURE' speed={50} />
-            </p>
-          </ScrollFade>
-          <ScrollFade>
-            <p>
-              <TypewriterEffect text='READY FOR DEPLOYMENT' speed={50} />
-            </p>
-          </ScrollFade>
-        </div>
+        <StatusBar
+          lines={[
+            'SYSTEM STATUS: ONLINE',
+            'CONNECTION: SECURE',
+            'READY FOR DEPLOYMENT',
+          ]}
+          speed={50}
+        />
       </div>
     </SectionWrapper>
   )

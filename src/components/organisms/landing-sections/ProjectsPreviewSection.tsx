@@ -8,9 +8,8 @@ import {
   ExpandingUnderline,
   ScrollFade,
   SectionWrapper,
-  TypewriterEffect,
 } from '@/components/atoms'
-import { AnimatedHeading, ProjectCard } from '@/components/molecules'
+import { AnimatedHeading, ProjectCard, StatusBar } from '@/components/molecules'
 import { SUPPORT_EMAIL } from '@/constants'
 
 export const ProjectsPreviewSection = () => {
@@ -103,25 +102,13 @@ export const ProjectsPreviewSection = () => {
       </ScrollFade>
 
       {/* Additional Matrix-style info */}
-      <ScrollFade>
-        <div className='mt-16 text-center font-mono text-sm text-green-600 opacity-40'>
-          <p>
-            <TypewriterEffect
-              text={`PROJECTS LOADED: ${featuredProjects.length}`}
-              speed={65}
-            />
-          </p>
-          <p>
-            <TypewriterEffect text='SUCCESS RATE: 100%' speed={65} />
-          </p>
-          <p>
-            <TypewriterEffect
-              text='CLIENT SATISFACTION: EXCELLENT'
-              speed={65}
-            />
-          </p>
-        </div>
-      </ScrollFade>
+      <StatusBar
+        lines={[
+          `PROJECTS LOADED: ${featuredProjects.length}`,
+          'SUCCESS RATE: 100%',
+          'CLIENT SATISFACTION: EXCELLENT',
+        ]}
+      />
     </SectionWrapper>
   )
 }

@@ -6,12 +6,12 @@ import {
   ExpandingUnderline,
   ScrollFade,
   SectionWrapper,
-  TypewriterEffect,
 } from '@/components/atoms'
 import {
   AnimatedHeading,
   ContactForm,
   ContactMethodCard,
+  StatusBar,
 } from '@/components/molecules'
 import {
   GITHUB_URL,
@@ -76,20 +76,13 @@ export const ContactSection = () => {
       </div>
 
       {/* Additional Matrix-style info */}
-      <div className='mt-16 text-center font-mono text-sm text-green-600 opacity-40'>
-        <p>
-          <TypewriterEffect text='RESPONSE TIME: < 24 HOURS' speed={65} />
-        </p>
-        <p>
-          <TypewriterEffect text='AVAILABILITY: OPEN FOR PROJECTS' speed={65} />
-        </p>
-        <p>
-          <TypewriterEffect
-            text='COMMUNICATION: SECURE & CONFIDENTIAL'
-            speed={65}
-          />
-        </p>
-      </div>
+      <StatusBar
+        lines={[
+          'RESPONSE TIME: < 24 HOURS',
+          'AVAILABILITY: OPEN FOR PROJECTS',
+          'COMMUNICATION: SECURE & CONFIDENTIAL',
+        ]}
+      />
     </SectionWrapper>
   )
 }
