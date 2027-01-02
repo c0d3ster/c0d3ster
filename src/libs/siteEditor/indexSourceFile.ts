@@ -11,6 +11,7 @@ import type { SiteSlot, SiteSlotKind } from '@/models'
 
 import type { SiteTextSyntax } from './sourceText'
 
+import { isCodeString } from './codeStrings'
 import { childNodes, parseSource, propertyName, unwrapTypes } from './sourceAst'
 import { decodeSource } from './sourceText'
 
@@ -70,7 +71,7 @@ const LINK_URL_NAME = /(?:[a-z0-9]U(?:rl|RL)|_url)s?$/
 const ABSOLUTE_URL = /^(?:https?:)?\/\//i
 
 const isSkippedName = (name: string): boolean =>
-  SKIPPED_NAMES.has(name) || name.endsWith('ClassName')
+  SKIPPED_NAMES.has(name) || /(?:ClassName|Styles?)$/.test(name)
 
 const isSkippedAttribute = (element: string, name: string): boolean =>
   isSkippedName(name) || (name === 'src' && NON_IMAGE_SOURCES.has(element))
@@ -131,6 +132,8 @@ const findCandidates = (
     const value = decodeSource(content.slice(start, end), syntax)
     if (!value.trim()) return
     const kind = slotKind(value, name, inImage)
+    const isCode = syntax !== 'jsx_text' && isCodeString(value, name)
+    if (kind === 'text' && isCode) return
     found.push({ kind, file: path, start, end, value, syntax })
   }
 
@@ -194,7 +197,7 @@ const findCandidates = (
         addJsxText(start, end)
         return
       case 'JSXExpressionContainer':
-        visit(node.expression, true)
+        visit(node.expression, true, 'children')
         return
       case 'JSXElement': {
         const element = elementName(node)
