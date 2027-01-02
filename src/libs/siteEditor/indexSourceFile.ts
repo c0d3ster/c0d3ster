@@ -60,6 +60,14 @@ const URL_START = /^(?:https?:\/)?\//i
 const IMAGE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i
 const IMAGE_NAME =
   /(?:avatar|image|logo|photo|picture|poster|src|thumbnail)s?(?:src|url)?$/i
+// Matched as whole words, so `discover` isn't a cover. `galleryUrl` is left out, as it names a page.
+const SHORT_IMAGE_NAME =
+  /(?:^(?:img|cover)|Img|Cover|_(?:img|cover))(?:s|s?(?:[Ss]rc|[Uu]rl|URL))?$|(?:^g|G|_g)aller(?:y|ies)$/
+// Fields of an image that hold a link or words, such as `ctaUrl` or `caption`
+const NOT_IMAGE_NAME =
+  /(?:alt|caption|credit|cta|description|href|label|link|page|site|text|title|website)s?$/i
+const LINK_URL_NAME = /(?:[a-z0-9]U(?:rl|RL)|_url)s?$/
+const ABSOLUTE_URL = /^(?:https?:)?\/\//i
 
 const isSkippedName = (name: string): boolean =>
   SKIPPED_NAMES.has(name) || name.endsWith('ClassName')
@@ -82,11 +90,28 @@ const attributeName = (
 const elementName = ({ openingElement: { name } }: JSXElement): string =>
   name.type === 'JSXIdentifier' ? name.name : 'Component'
 
-const slotKind = (value: string, name?: string): SiteSlotKind => {
+const isImageName = (name: string): boolean =>
+  IMAGE_NAME.test(name) || SHORT_IMAGE_NAME.test(name)
+
+// Whether a property of an object inside an image field can still hold an image
+const canHoldImage = (name: string): boolean =>
+  isImageName(name) ||
+  !(NOT_IMAGE_NAME.test(name) || LINK_URL_NAME.test(name))
+
+// `inImage` marks a value somewhere under an image field, such as `images.hero`. That and the short
+// names only count for a full address, so a route such as `gallery: '/gallery'` stays text.
+const slotKind = (
+  value: string,
+  name?: string,
+  inImage = false
+): SiteSlotKind => {
   if (name === 'src') return 'image'
+  if (!URL_START.test(value)) return 'text'
   const isImage =
-    URL_START.test(value) &&
-    (IMAGE_FILE.test(value) || (name !== undefined && IMAGE_NAME.test(name)))
+    IMAGE_FILE.test(value) ||
+    (name !== undefined && IMAGE_NAME.test(name)) ||
+    (ABSOLUTE_URL.test(value) &&
+      (inImage || (name !== undefined && SHORT_IMAGE_NAME.test(name))))
   return isImage ? 'image' : 'text'
 }
 
@@ -100,11 +125,12 @@ const findCandidates = (
     start: number,
     end: number,
     syntax: SiteTextSyntax,
-    name?: string
+    name?: string,
+    inImage?: boolean
   ): void => {
     const value = decodeSource(content.slice(start, end), syntax)
     if (!value.trim()) return
-    const kind = slotKind(value, name)
+    const kind = slotKind(value, name, inImage)
     found.push({ kind, file: path, start, end, value, syntax })
   }
 
@@ -120,7 +146,12 @@ const findCandidates = (
   // `isContent` marks a place where a string is content: an array item, a property, a prop or a JSX
   // child. `name` is the property or prop it belongs to. Strings anywhere else, such as imports,
   // directives and function arguments, never become slots.
-  const visit = (wrapped: Node, isContent = false, name?: string): void => {
+  const visit = (
+    wrapped: Node,
+    isContent = false,
+    name?: string,
+    inImage = false
+  ): void => {
     const node = unwrapTypes(wrapped)
     const { start, end } = node
     if (typeof start !== 'number' || typeof end !== 'number') return
@@ -130,22 +161,33 @@ const findCandidates = (
       case 'StringLiteral': {
         const isSingle = content[start] === "'"
         const syntax = isSingle ? 'single_quoted' : 'double_quoted'
-        if (isContent) add(start, end, syntax, name)
+        if (isContent) add(start, end, syntax, name, inImage)
         return
       }
       case 'TemplateLiteral':
         if (isContent && node.expressions.length === 0) {
-          add(start, end, 'template_literal', name)
+          add(start, end, 'template_literal', name, inImage)
         }
         node.expressions.forEach((expression) => visit(expression))
         return
       case 'ArrayExpression':
-        node.elements.forEach((item) => item && visit(item, true, name))
+        node.elements.forEach(
+          (item) => item && visit(item, true, name, inImage)
+        )
         return
+      case 'ObjectExpression': {
+        const isImage = inImage || (name !== undefined && isImageName(name))
+        node.properties.forEach((property) =>
+          visit(property, false, undefined, isImage)
+        )
+        return
+      }
       case 'ObjectProperty': {
         const property = propertyName(node)
         if (property !== undefined && isSkippedName(property)) return
-        visit(node.value, true, property)
+        const isImage =
+          inImage && (property === undefined || canHoldImage(property))
+        visit(node.value, true, property, isImage)
         return
       }
       case 'JSXText':
@@ -189,14 +231,24 @@ const findCandidates = (
   return found.sort((a, b) => a.start - b.start)
 }
 
-// The closest text on either side, which is what sets two identical strings apart on a page
-const contextOf = (candidates: Candidate[], index: number): string => {
-  const isText = ({ kind }: Candidate): boolean => kind === 'text'
-  const before = candidates.slice(0, index).findLast(isText)
-  const after = candidates.slice(index + 1).find(isText)
-  return [before, after]
-    .flatMap((near) => (near ? [near.value.slice(0, CONTEXT_LENGTH)] : []))
-    .join(' … ')
+// For each candidate, the start of the closest text before it, or '' when there is none
+const textBefore = (candidates: Candidate[]): string[] => {
+  let previous = ''
+  return candidates.map(({ kind, value }) => {
+    const near = previous
+    if (kind === 'text') previous = value.slice(0, CONTEXT_LENGTH)
+    return near
+  })
+}
+
+// The closest text on either side, which is what sets two identical strings apart on a page. The
+// separator is always there, so text before a slot can't be mistaken for text after it. One pass
+// each way, as a file can hold tens of thousands of strings.
+const contextsOf = (candidates: Candidate[]): string[] => {
+  const after = textBefore(candidates.toReversed()).reverse()
+  return textBefore(candidates).map(
+    (before, index) => `${before} … ${after[index]}`
+  )
 }
 
 /**
@@ -212,6 +264,7 @@ export const indexSourceFile = (file: SourceFile): IndexedFile => {
 
   const copies = new Map<string, number>()
   const candidates = findCandidates(root, file)
+  const contexts = contextsOf(candidates)
   const slots = candidates.map((candidate, index): SiteSlot => {
     const { kind, value } = candidate
     const identity = JSON.stringify([file.path, kind, value])
@@ -221,7 +274,7 @@ export const indexSourceFile = (file: SourceFile): IndexedFile => {
       .update(`${identity}#${copy}`)
       .digest('hex')
       .slice(0, 16)
-    return { id, ...candidate, context: contextOf(candidates, index) }
+    return { id, ...candidate, context: contexts[index] ?? '' }
   })
   return { slots, parsed: true }
 }

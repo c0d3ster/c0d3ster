@@ -227,12 +227,70 @@ describe('indexSourceFile', () => {
 
     expect(quotes.map(({ context }) => context)).toEqual([
       'hello@example.com … Map',
-      'Map',
+      'Map … ',
     ])
     expect(new Set(slotsOf(content).map(({ id }) => id)).size).toBe(
       slotsOf(content).length
     )
     expect(slotsOf(content)).toEqual(slotsOf(content))
+  })
+
+  it('tells text before a slot from text after it', () => {
+    const slots = slotsOf('const a = <div><a>Quote</a><p>Map</p><a>Quote</a></div>')
+
+    expect(slots.map(({ context }) => context)).toEqual([
+      ' … Map',
+      'Quote … Quote',
+      'Map … ',
+    ])
+  })
+
+  it('takes context from the closest text, past any images', () => {
+    const images = Array.from({ length: 50 }, () => "'/a.png'").join()
+    const slots = slotsOf(
+      `const a = ['${'x'.repeat(70)}', ${images}, 'last']`
+    )
+    const context = `${'x'.repeat(60)} … last`
+
+    expect(slots.slice(1, -1).map((slot) => slot.context)).toEqual(
+      Array.from({ length: 50 }, () => context)
+    )
+  })
+
+  it('knows extensionless images by short names and image parents', () => {
+    const data = `{
+      img: 'https://images.unsplash.com/photo-1?w=9',
+      imgUrl: 'https://images.unsplash.com/photo-2',
+      heroCover: 'https://images.unsplash.com/photo-3',
+      gallery: ['https://images.unsplash.com/photo-4'],
+      images: { hero: 'https://images.unsplash.com/photo-5' },
+      photos: [{ url: 'https://images.unsplash.com/photo-6' }],
+      cover: { sizes: { large: 'https://images.unsplash.com/photo-7' } },
+    }`
+
+    expect(found(data).map(([kind]) => kind)).toEqual(
+      Array.from({ length: 7 }, () => 'image')
+    )
+  })
+
+  it('keeps links and words under an image field as text', () => {
+    const data = `{
+      images: {
+        alt: 'https://example.com/a',
+        caption: 'A deck at dusk',
+        link: 'https://example.com/b',
+        ctaUrl: 'https://example.com/c',
+        creditLink: { url: 'https://example.com/d' },
+        route: '/contact',
+      },
+      gallery: '/gallery',
+      galleryUrl: 'https://example.com/gallery',
+      discover: 'https://example.com/discover',
+    }`
+
+    expect(found(data).map(([kind]) => kind)).toEqual(
+      Array.from({ length: 9 }, () => 'text')
+    )
   })
 
   it('keeps ids when something else in the file changes, and not across files', () => {
