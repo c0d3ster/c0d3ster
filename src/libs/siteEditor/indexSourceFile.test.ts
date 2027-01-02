@@ -248,9 +248,9 @@ describe('indexSourceFile', () => {
   it('takes context from the closest text, past any images', () => {
     const images = Array.from({ length: 50 }, () => "'/a.png'").join()
     const slots = slotsOf(
-      `const a = ['${'x'.repeat(70)}', ${images}, 'last']`
+      `const a = ['${'X'.repeat(70)}', ${images}, 'Last']`
     )
-    const context = `${'x'.repeat(60)} … last`
+    const context = `${'X'.repeat(60)} … Last`
 
     expect(slots.slice(1, -1).map((slot) => slot.context)).toEqual(
       Array.from({ length: 50 }, () => context)
