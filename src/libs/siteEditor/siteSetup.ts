@@ -1,5 +1,7 @@
 import type { Node } from '@babel/types'
 
+import { matchRemotePattern } from 'next/dist/shared/lib/match-remote-pattern'
+
 import type { SiteSetup } from '@/models'
 
 import {
@@ -7,6 +9,7 @@ import {
   parseSource,
   propertyName,
   staticString,
+  unwrapTypes,
 } from './sourceAst'
 
 const ROOT_LAYOUT = 'src/app/layout.tsx'
@@ -30,18 +33,14 @@ const mentionsBridge = (node: Node): boolean => {
   )
 }
 
-// Next's wildcards: `*` is one part of the hostname, `**` any number of them
-const hostMatches = (pattern: string, host: string): boolean => {
-  const source = pattern
-    .split(/(\*+)/)
-    .map((part) => {
-      if (part === '*') return '[^.]+'
-      if (part.startsWith('*')) return '.+'
-      return part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    })
-    .join('')
-  return new RegExp(`^${source}$`, 'i').test(host)
-}
+// Next's own matcher, so wildcards mean here what they mean on the client's site
+const hostMatches = (
+  hostname: string,
+  port: string,
+  host: string
+): boolean =>
+  hostname !== '' &&
+  matchRemotePattern({ hostname, port }, new URL(`https://${host}`))
 
 const parseUrl = (url: string): URL | undefined => {
   try {
@@ -59,7 +58,9 @@ const allowsHost = (node: Node, host: string): boolean => {
     const isUrl =
       node.callee.type === 'Identifier' && node.callee.name === 'URL'
     const url = isUrl && address ? parseUrl(staticString(address) ?? '') : null
-    return url?.protocol === 'https:' && hostMatches(url.hostname, host)
+    return (
+      url?.protocol === 'https:' && hostMatches(url.hostname, url.port, host)
+    )
   }
   if (node.type !== 'ObjectExpression') return false
 
@@ -73,10 +74,40 @@ const allowsHost = (node: Node, host: string): boolean => {
   const isHttps = /^https:?$/.test(field('protocol') ?? 'https')
   return (
     isHttps &&
-    !field('port') &&
     hostname !== undefined &&
-    hostMatches(hostname, host)
+    hostMatches(hostname, field('port') ?? '', host)
   )
+}
+
+// Every node under a `remotePatterns` value, following a name to its top-level const
+const remotePatternNodes = (
+  path: string,
+  content: string | undefined
+): Node[] => {
+  const root = content === undefined ? null : parseSource(path, content)
+  if (!root) return []
+
+  const constants = new Map<string, Node>()
+  root.program.body.forEach((statement) => {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration'
+        ? statement.declaration
+        : statement
+    if (declaration?.type !== 'VariableDeclaration') return
+    if (declaration.kind !== 'const') return
+    declaration.declarations.forEach(({ id, init }) => {
+      if (id.type === 'Identifier' && init) constants.set(id.name, init)
+    })
+  })
+
+  return descendants(root).flatMap((node) => {
+    if (node.type !== 'ObjectProperty') return []
+    if (propertyName(node) !== 'remotePatterns') return []
+    const value = unwrapTypes(node.value)
+    const resolved =
+      value.type === 'Identifier' ? constants.get(value.name) : value
+    return resolved ? descendants(resolved) : []
+  })
 }
 
 type SiteSetupInput = {
@@ -95,10 +126,8 @@ export const readSiteSetup = ({
   mediaHost,
 }: SiteSetupInput): SiteSetup => {
   const imageEntries = NEXT_CONFIGS.flatMap((path) =>
-    nodesOf(path, contents.get(path))
+    remotePatternNodes(path, contents.get(path))
   )
-    .filter((node) => propertyName(node) === 'remotePatterns')
-    .flatMap(descendants)
 
   return {
     bridgeInstalled: nodesOf(ROOT_LAYOUT, contents.get(ROOT_LAYOUT)).some(
