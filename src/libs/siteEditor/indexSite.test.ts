@@ -230,6 +230,41 @@ describe('setup flags', () => {
     ).toBe(false)
   })
 
+  it('follows remotePatterns to a top-level const', () => {
+    const allowed = (config: string): boolean =>
+      setupOf({ [CONFIG]: config }).imageHostAllowed
+    const list = "[{ hostname: 'media.example.com' }]"
+
+    expect(
+      allowed(
+        `const remotePatterns = ${list}; export default { images: { remotePatterns } }`
+      )
+    ).toBe(true)
+    expect(
+      allowed(
+        `export const hosts: object[] = ${list}; export default { images: { remotePatterns: hosts } }`
+      )
+    ).toBe(true)
+    expect(
+      allowed(
+        `const hosts = ${list}; export default { images: { remotePatterns: [] } }`
+      )
+    ).toBe(false)
+  })
+
+  it('checks the port of a URL entry', () => {
+    expect(allowsHost("new URL('https://media.example.com:8443/**')")).toBe(
+      false
+    )
+    expect(allowsHost("new URL('https://media.example.com:443/**')")).toBe(true)
+  })
+
+  it('matches wildcards as Next does, across dots', () => {
+    expect(allowsHost("{ hostname: '*' }")).toBe(true)
+    expect(allowsHost("{ hostname: '*.com' }")).toBe(true)
+    expect(allowsHost("{ hostname: '' }")).toBe(false)
+  })
+
   it('only looks inside remotePatterns, and needs a host to look for', () => {
     const config = "export default { a: [{ hostname: 'media.example.com' }] }"
 
