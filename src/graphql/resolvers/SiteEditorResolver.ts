@@ -37,14 +37,8 @@ export class SiteEditorResolver {
     @Arg('projectId', () => ID) projectId: string
   ): Promise<SiteEditor> {
     const user = await this.userService.getCurrentUserWithAuth()
-    const {
-      access,
-      manifest,
-      draft,
-      staleSlotIds,
-      inProgress,
-      latestFailed,
-    } = await this.siteEditorService.getSiteEditor(projectId, user)
+    const { access, manifest, draft, staleSlotIds, inProgress, latestFailed } =
+      await this.siteEditorService.getSiteEditor(projectId, user)
     return {
       access,
       setup: manifest?.setup,
@@ -81,11 +75,24 @@ export class SiteEditorResolver {
   @Mutation(() => SiteEdit)
   async saveSiteDraft(
     @Arg('projectId', () => ID) projectId: string,
-    @Arg('changes', () => [SiteChangeInput]) changes: SiteChangeInput[]
+    @Arg('changes', () => [SiteChangeInput]) changes: SiteChangeInput[],
+    // The commit of the manifest the changes were made on
+    @Arg('commitSha', () => String) commitSha: string,
+    // `updatedAt` of the draft they replace, left out when there was none
+    @Arg('draftUpdatedAt', () => String, { nullable: true })
+    draftUpdatedAt?: string
   ): Promise<SiteEdit> {
     const user = await this.userService.getCurrentUserWithAuth()
     return toSiteEdit(
-      await this.siteEditorService.saveDraft(projectId, changes, user)
+      await this.siteEditorService.saveDraft(
+        projectId,
+        {
+          changes,
+          commitSha,
+          draftUpdatedAt: draftUpdatedAt ?? undefined,
+        },
+        user
+      )
     )
   }
 

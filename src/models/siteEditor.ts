@@ -55,6 +55,14 @@ export type SiteSetup = {
   aiWorkflowPresent: boolean
 }
 
+// What a manifest stores: the setup, and what the index was built with. Only the setup is sent to
+// the client.
+export type SiteManifestSetup = SiteSetup & {
+  // Missing on manifests saved before these were recorded
+  indexVersion?: number
+  mediaHost?: string
+}
+
 export type SiteChange = {
   slotId: string
   kind: SiteSlotKind
@@ -88,7 +96,7 @@ export const siteManifests = pgTable('site_manifests', {
     .references(() => projects.id, { onDelete: 'cascade' }),
   commitSha: varchar('commit_sha', { length: 40 }).notNull(),
   slots: json('slots').$type<SiteSlot[]>().notNull(),
-  setup: json('setup').$type<SiteSetup>().notNull(),
+  setup: json('setup').$type<SiteManifestSetup>().notNull(),
   indexedAt: timestamp('indexed_at').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' })

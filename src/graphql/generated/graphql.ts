@@ -584,6 +584,8 @@ export type MutationRevertSiteEditArgs = {
 
 export type MutationSaveSiteDraftArgs = {
   changes: ReadonlyArray<SiteChangeInput>;
+  commitSha: Scalars['String']['input'];
+  draftUpdatedAt?: InputMaybe<Scalars['String']['input']>;
   projectId: Scalars['ID']['input'];
 };
 
@@ -1607,6 +1609,8 @@ export type GetSiteEditsQuery = { readonly __typename?: 'Query', readonly siteEd
 export type SaveSiteDraftMutationVariables = Exact<{
   projectId: Scalars['ID']['input'];
   changes: ReadonlyArray<SiteChangeInput> | SiteChangeInput;
+  commitSha: Scalars['String']['input'];
+  draftUpdatedAt?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
@@ -3809,8 +3813,13 @@ export function useGetSiteEditsLazyQuery(baseOptions?: ApolloReactHooks.LazyQuer
 export type GetSiteEditsQueryHookResult = ReturnType<typeof useGetSiteEditsQuery>;
 export type GetSiteEditsLazyQueryHookResult = ReturnType<typeof useGetSiteEditsLazyQuery>;
 export const SaveSiteDraftDocument = gql`
-    mutation SaveSiteDraft($projectId: ID!, $changes: [SiteChangeInput!]!) {
-  saveSiteDraft(projectId: $projectId, changes: $changes) {
+    mutation SaveSiteDraft($projectId: ID!, $changes: [SiteChangeInput!]!, $commitSha: String!, $draftUpdatedAt: String) {
+  saveSiteDraft(
+    projectId: $projectId
+    changes: $changes
+    commitSha: $commitSha
+    draftUpdatedAt: $draftUpdatedAt
+  ) {
     ...SiteEditFields
   }
 }
@@ -3831,6 +3840,8 @@ export const SaveSiteDraftDocument = gql`
  *   variables: {
  *      projectId: // value for 'projectId'
  *      changes: // value for 'changes'
+ *      commitSha: // value for 'commitSha'
+ *      draftUpdatedAt: // value for 'draftUpdatedAt'
  *   },
  * });
  */

@@ -101,8 +101,18 @@ export const GET_SITE_EDITS = gql`
 `
 
 export const SAVE_SITE_DRAFT = gql`
-  mutation SaveSiteDraft($projectId: ID!, $changes: [SiteChangeInput!]!) {
-    saveSiteDraft(projectId: $projectId, changes: $changes) {
+  mutation SaveSiteDraft(
+    $projectId: ID!
+    $changes: [SiteChangeInput!]!
+    $commitSha: String!
+    $draftUpdatedAt: String
+  ) {
+    saveSiteDraft(
+      projectId: $projectId
+      changes: $changes
+      commitSha: $commitSha
+      draftUpdatedAt: $draftUpdatedAt
+    ) {
       ...SiteEditFields
     }
   }

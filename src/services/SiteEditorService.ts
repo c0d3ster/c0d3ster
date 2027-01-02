@@ -1,6 +1,16 @@
 import type { SQL } from 'drizzle-orm'
 
-import { and, count, desc, eq, gte, notInArray } from 'drizzle-orm'
+import {
+  and,
+  count,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+} from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 
 import type { SiteChangeInput, SiteEditorAccess } from '@/graphql/schema'
@@ -8,6 +18,7 @@ import type {
   SavedSiteChange,
   SiteEditRecord,
   SiteManifestRecord,
+  SiteManifestSetup,
   SiteSlot,
   SiteSlotKind,
   UserRecord,
@@ -22,6 +33,7 @@ import {
   applyChanges,
   findPublishedSlots,
   findReferencedSlot,
+  INDEX_VERSION,
   indexSite,
   indexSourceFile,
   normalizeText,
@@ -54,10 +66,22 @@ const { projects, siteEdits, siteManifests } = schemas
 const MAX_DAILY_PUBLISHES = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 const PUBLISH_TIMEOUT_MS = 30 * 60 * 1000
+// How long an edit can go on when GitHub can't be asked about it
+const UNREACHABLE_TIMEOUT_MS = DAY_MS
+// How long one poll keeps an edit to itself, should it never let go
+const CLAIM_MS = 2 * 60 * 1000
 const MAX_HISTORY = 100
 
 type Viewer = Pick<UserRecord, 'id' | 'role'>
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+type DraftSave = {
+  changes: SiteChangeInput[]
+  // The commit of the manifest the changes were made on
+  commitSha: string
+  // `updatedAt` of the draft they replace, left out when there was none
+  draftUpdatedAt?: string
+}
 
 // A repo's index, and the branch it was read from
 type SiteSource = { branch: string; manifest: SiteManifestRecord }
@@ -131,24 +155,39 @@ const findManifest = async (
   return manifest
 }
 
+// A draft can be opened long before it is published
+const newestFirst = sql`coalesce(${siteEdits.publishStartedAt}, ${siteEdits.createdAt}) desc`
+
 const findLatestEdit = async (
   projectId: string,
-  status: SiteEditStatus
+  status: SiteEditStatus,
+  condition?: SQL
 ): Promise<SiteEditRecord | undefined> => {
   const [edit] = await db
     .select()
     .from(siteEdits)
-    .where(and(eq(siteEdits.projectId, projectId), eq(siteEdits.status, status)))
-    .orderBy(desc(siteEdits.createdAt))
+    .where(
+      and(
+        eq(siteEdits.projectId, projectId),
+        eq(siteEdits.status, status),
+        condition
+      )
+    )
+    .orderBy(newestFirst)
     .limit(1)
   return edit
 }
 
-// Reads the repo again only when its default branch moved
+// Reads the repo again only when its default branch moved, or the way it is indexed changed
 const loadSource = async (projectId: string): Promise<SiteSource> => {
   const { branch, sha: commitSha } = await readDefaultBranchHead(projectId)
   const saved = await findManifest(projectId)
-  if (saved?.commitSha === commitSha) return { branch, manifest: saved }
+  const mediaHost = Env.R2_MEDIA_URL && new URL(Env.R2_MEDIA_URL).hostname
+  const isCurrent =
+    saved?.commitSha === commitSha &&
+    saved.setup.indexVersion === INDEX_VERSION &&
+    saved.setup.mediaHost === mediaHost
+  if (isCurrent) return { branch, manifest: saved }
 
   const repoFiles = await listRepoFiles(projectId, commitSha)
   const paths = repoFiles.map(({ path }) => path)
@@ -160,14 +199,19 @@ const loadSource = async (projectId: string): Promise<SiteSource> => {
   const { slots, setup, gaps } = indexSite({
     paths,
     contents,
-    mediaHost: Env.R2_MEDIA_URL && new URL(Env.R2_MEDIA_URL).hostname,
+    mediaHost,
   })
   const { droppedSlots, ...files } = gaps
   if (droppedSlots > 0 || Object.values(files).some(({ length }) => length)) {
     logger.warn('Site index is incomplete', { projectId, commitSha, gaps })
   }
 
-  const index = { commitSha, slots, setup, indexedAt: new Date() }
+  const indexSetup: SiteManifestSetup = {
+    ...setup,
+    indexVersion: INDEX_VERSION,
+    mediaHost,
+  }
+  const index = { commitSha, slots, setup: indexSetup, indexedAt: new Date() }
   const [manifest] = await db
     .insert(siteManifests)
     .values({ projectId, ...index })
@@ -186,15 +230,20 @@ const TEXT_REJECTIONS = {
   too_long: 'Text is too long',
 }
 
+// The space around JSX text belongs to the file, so it is no part of a new value
+const trimForSlot = ({ syntax }: SiteSlot, text: string): string =>
+  syntax === 'jsx_text' ? text.replace(/^ +| +$/g, '') : text
+
 const cleanValue = (
   projectId: string,
-  kind: SiteSlotKind,
+  slot: SiteSlot,
   value: string
 ): string => {
+  const { kind } = slot
   if (kind === 'text') {
     const result = normalizeText(value)
     return result.ok
-      ? result.text
+      ? trimForSlot(slot, result.text)
       : refuse('BAD_USER_INPUT', TEXT_REJECTIONS[result.reason])
   }
   if (kind === 'list') {
@@ -267,12 +316,14 @@ const publishStart = (
   baseSha: string
 ): Pick<
   SiteEditRecord,
-  'status' | 'baseSha' | 'branch' | 'publishStartedAt'
+  'status' | 'baseSha' | 'branch' | 'publishStartedAt' | 'updatedAt'
 > => ({
   status: SiteEditStatus.Publishing,
   baseSha,
   branch: `${CONTENT_BRANCH_PREFIX}site-edit-${id}`,
   publishStartedAt: new Date(),
+  // Claims compare this with the app's clock, so the database's must not set it
+  updatedAt: new Date(),
 })
 
 type EditedFiles = {
@@ -387,18 +438,19 @@ const checkDeploy = async (
 
 const findNextStep = async (edit: SiteEditRecord): Promise<PublishStep> => {
   const { id, projectId, mergedSha, publishStartedAt } = edit
-  const isOverdue =
-    Date.now() - (publishStartedAt?.getTime() ?? 0) >= PUBLISH_TIMEOUT_MS
+  const age = Date.now() - (publishStartedAt?.getTime() ?? 0)
+  const isOverdue = age >= PUBLISH_TIMEOUT_MS
   try {
     const step = mergedSha
       ? await checkDeploy(projectId, mergedSha)
       : await tryMerge(edit, isOverdue)
     if (step.type !== 'wait') return step
+    if (!isOverdue) return WAIT
   } catch (error) {
-    // Often a passing GitHub problem, so the next poll tries again until time runs out
+    // Often a passing GitHub problem, and the change may well be fine, so the next poll tries again
     logger.error('Could not check a publishing site edit', { id, error })
+    if (age < UNREACHABLE_TIMEOUT_MS) return WAIT
   }
-  if (!isOverdue) return WAIT
   return {
     type: 'failed',
     reason: mergedSha
@@ -420,39 +472,12 @@ const stepValues = (
   }
 }
 
-// Saves a step on an edit whose row the transaction has locked
-const saveStep = async (
-  tx: Transaction,
-  edit: SiteEditRecord,
-  step: PublishStep
-): Promise<SiteEditRecord> => {
-  if (step.type === 'wait') return edit
-
-  const [saved] = await tx
-    .update(siteEdits)
-    .set(stepValues(step))
-    .where(isFor(edit.id, SiteEditStatus.Publishing))
-    .returning()
-  if (!saved) throw new Error('A locked site edit changed status')
-
-  // An undo never came from the draft, so it has nothing to give back
-  const isDraftLost =
-    step.type === 'failed' &&
-    !edit.mergedSha &&
-    edit.source === SiteEditSource.Manual
-  if (isDraftLost) {
-    const { projectId, createdBy, source } = edit
-    const changes = edit.changes.map(({ published: _, ...change }) => change)
-    await tx
-      .insert(siteEdits)
-      .values({ projectId, createdBy, source, changes })
-      .onConflictDoNothing()
-  }
-  return saved
-}
-
 // Runs once per edit, after its final status is saved. Nothing here may undo that status.
-const wrapUp = async (edit: SiteEditRecord): Promise<void> => {
+const wrapUp = async (
+  edit: SiteEditRecord,
+  // Only for the admin, since it can hold file paths and queries
+  detail?: string
+): Promise<void> => {
   const { id, projectId, prNumber, branch, mergedSha, status, error } = edit
 
   try {
@@ -477,7 +502,7 @@ const wrapUp = async (edit: SiteEditRecord): Promise<void> => {
     const repoUrl = project?.repositoryUrl?.replace(/(?:\.git)?\/?$/, '')
     await sendSiteEditFailedEmail({
       projectName: project?.projectName ?? projectId,
-      reason: error ?? 'Unknown',
+      reason: [error ?? 'Unknown', detail].filter(Boolean).join(': '),
       isMerged: Boolean(mergedSha),
       editId: id,
       pullRequestUrl:
@@ -492,25 +517,99 @@ const wrapUp = async (edit: SiteEditRecord): Promise<void> => {
 }
 
 /**
- * Moves a publishing edit one step on. The row stays locked while GitHub is asked, and a second
- * caller skips a locked row, so two open tabs can't merge or email twice. Each step commits on its
- * own, which saves the merged commit before the deploy is checked.
+ * Saves what happens next to a publishing edit. Nothing is saved when the edit has moved on since
+ * it was read, so only one caller can finish it and send the email.
  */
-const advance = async (
-  id: string,
-  nextStep: (edit: SiteEditRecord) => Promise<PublishStep>,
-  skipLocked = true
+const saveStep = async (
+  edit: SiteEditRecord,
+  step: Exclude<PublishStep, { type: 'wait' }>,
+  detail?: string
 ): Promise<SiteEditRecord | undefined> => {
   const saved = await db.transaction(async (tx) => {
-    const [edit] = await tx
-      .select()
-      .from(siteEdits)
-      .where(isFor(id, SiteEditStatus.Publishing))
-      .for('update', skipLocked ? { skipLocked } : {})
-    return edit && saveStep(tx, edit, await nextStep(edit))
+    const [row] = await tx
+      .update(siteEdits)
+      .set(stepValues(step))
+      .where(
+        and(
+          isFor(edit.id, SiteEditStatus.Publishing),
+          edit.mergedSha
+            ? eq(siteEdits.mergedSha, edit.mergedSha)
+            : isNull(siteEdits.mergedSha)
+        )
+      )
+      .returning()
+    if (!row) return undefined
+
+    // An undo never came from the draft, so it has nothing to give back
+    const isDraftLost =
+      step.type === 'failed' &&
+      !row.mergedSha &&
+      row.source === SiteEditSource.Manual
+    if (isDraftLost) {
+      const { projectId, createdBy, source } = row
+      const changes = row.changes.map(({ published: _, ...change }) => change)
+      await tx
+        .insert(siteEdits)
+        .values({ projectId, createdBy, source, changes })
+        .onConflictDoNothing()
+    }
+    return row
   })
-  if (saved && saved.status !== SiteEditStatus.Publishing) await wrapUp(saved)
+  if (saved && saved.status !== SiteEditStatus.Publishing) {
+    await wrapUp(saved, detail)
+  }
   return saved
+}
+
+/**
+ * Moves a publishing edit one step on. The caller claims it by setting `updatedAt` ahead of now,
+ * so two open tabs don't both ask GitHub to merge. No transaction is held while GitHub is asked,
+ * which would tie up a pooled connection. Each step is saved on its own, so the merged commit is
+ * kept before the deploy is checked.
+ */
+const advance = async (id: string): Promise<SiteEditRecord | undefined> => {
+  const claim = new Date(Date.now() + CLAIM_MS)
+  const [edit] = await db
+    .update(siteEdits)
+    .set({ updatedAt: claim })
+    .where(
+      and(
+        isFor(id, SiteEditStatus.Publishing),
+        lte(siteEdits.updatedAt, new Date())
+      )
+    )
+    .returning()
+  if (!edit) return undefined
+
+  const step = await findNextStep(edit)
+  if (step.type !== 'wait') return saveStep(edit, step)
+  const [released] = await db
+    .update(siteEdits)
+    .set({ updatedAt: new Date() })
+    .where(
+      and(isFor(id, SiteEditStatus.Publishing), eq(siteEdits.updatedAt, claim))
+    )
+    .returning()
+  return released
+}
+
+// A merged change can still go live after it was marked failed, by a slow build or a redeploy
+const recoverDeploy = async (edit: SiteEditRecord): Promise<SiteEditRecord> => {
+  const { id, projectId, status, mergedSha } = edit
+  if (status !== SiteEditStatus.Failed || !mergedSha) return edit
+  try {
+    const step = await checkDeploy(projectId, mergedSha)
+    if (step.type !== 'published') return edit
+  } catch (error) {
+    logger.error('Could not check a failed site edit', { id, error })
+    return edit
+  }
+  const [recovered] = await db
+    .update(siteEdits)
+    .set({ ...stepValues({ type: 'published' }), error: null })
+    .where(isFor(id, SiteEditStatus.Failed))
+    .returning()
+  return recovered ?? edit
 }
 
 // Sends an edit that was just marked as publishing to GitHub
@@ -545,11 +644,10 @@ const sendToGitHub = async (
   } catch (error) {
     logger.error('Could not send a site edit to GitHub', { id, error })
     const detail = error instanceof Error ? error.message : 'unknown error'
-    const reason = `The change could not be sent to GitHub: ${detail}`
-    const failed = await advance(
-      id,
-      async () => ({ type: 'failed', reason }),
-      false
+    const failed = await saveStep(
+      edit,
+      { type: 'failed', reason: 'The change could not be sent to GitHub' },
+      detail
     )
     return failed ?? edit
   }
@@ -564,6 +662,12 @@ export class SiteEditorService {
     const manifest = access.canOpen
       ? (await loadSource(projectId)).manifest
       : null
+    const merged = await findLatestEdit(
+      projectId,
+      SiteEditStatus.Failed,
+      isNotNull(siteEdits.mergedSha)
+    )
+    if (merged) await recoverDeploy(merged)
     // Edits are returned on any plan, so a draft can be discarded after a downgrade
     const [draft, inProgress, latestFailed] = await Promise.all([
       findLatestEdit(projectId, SiteEditStatus.Draft),
@@ -589,7 +693,7 @@ export class SiteEditorService {
   /** Replaces the changes in the project's open draft, or opens one. */
   async saveDraft(
     projectId: string,
-    input: SiteChangeInput[],
+    { changes: input, commitSha, draftUpdatedAt }: DraftSave,
     user: Viewer
   ): Promise<SiteEditRecord> {
     const access = await getProjectAccess(projectId, user)
@@ -597,9 +701,10 @@ export class SiteEditorService {
     if (new Set(input.map(({ slotId }) => slotId)).size !== input.length) {
       refuse('BAD_USER_INPUT', 'Each place on the site can only change once')
     }
-    // The index the client is looking at. Publishing checks against a fresh one.
-    const { slots } =
+    // The latest index. Publishing checks against a fresh one.
+    const manifest =
       (await findManifest(projectId)) ?? (await loadSource(projectId)).manifest
+    const { slots } = manifest
 
     return db.transaction(async (tx) => {
       await lockIdleProject(tx, projectId)
@@ -612,6 +717,12 @@ export class SiteEditorService {
         .from(siteEdits)
         .where(isOpenDraft)
         .for('update')
+      if (draft?.updatedAt.toISOString() !== draftUpdatedAt) {
+        refuse(
+          'SITE_EDIT_DRAFT_CHANGED',
+          'The draft changed somewhere else. Reload the editor and try again.'
+        )
+      }
 
       const changes = input.flatMap(({ slotId, after }): SavedSiteChange[] => {
         // A change that went stale is kept as it was, so it isn't lost when another is saved
@@ -620,7 +731,11 @@ export class SiteEditorService {
         )
         if (saved) return [saved]
 
-        const slot = slots.find(({ id }) => id === slotId)
+        // Ids can point at another copy of the same text once the site is indexed again
+        const slot =
+          manifest.commitSha === commitSha
+            ? slots.find(({ id }) => id === slotId)
+            : undefined
         if (!slot) {
           return refuse(
             'SITE_EDIT_STALE',
@@ -631,7 +746,7 @@ export class SiteEditorService {
           ...toSlotRef(slots, slot),
           kind: slot.kind,
           before: slot.value,
-          after: cleanValue(projectId, slot.kind, after),
+          after: cleanValue(projectId, slot, after),
         }
         return change.after === change.before ? [] : [change]
       })
@@ -679,9 +794,6 @@ export class SiteEditorService {
       if (!draft) {
         return refuse('SITE_EDIT_NOT_DRAFT', 'Only a draft can be published')
       }
-      if (draft.changes.length === 0) {
-        refuse('BAD_USER_INPUT', 'There are no changes to publish')
-      }
       assertCanEdit(
         access,
         draft.changes.map(({ kind }) => kind)
@@ -692,6 +804,14 @@ export class SiteEditorService {
           'SITE_EDIT_STALE',
           'Part of the site changed since this draft was saved. Reload the editor to review it.'
         )
+      }
+      // Otherwise the commit would be empty
+      const isUnchanged = draft.changes.every((change) => {
+        const slot = findReferencedSlot(slots, change)
+        return slot && trimForSlot(slot, change.after) === change.before
+      })
+      if (isUnchanged) {
+        refuse('BAD_USER_INPUT', 'There are no changes to publish')
       }
       await assertUnderDailyCap(tx, edit.projectId)
       const [publishing] = await tx
@@ -708,8 +828,8 @@ export class SiteEditorService {
   /** Reads an edit. One that is publishing moves on each time this is called. */
   async getEdit(id: string, user: Viewer): Promise<SiteEditRecord> {
     const { edit } = await getEditWithAccess(id, user)
-    if (edit.status !== SiteEditStatus.Publishing) return edit
-    const advanced = await advance(id, findNextStep)
+    if (edit.status !== SiteEditStatus.Publishing) return recoverDeploy(edit)
+    const advanced = await advance(id)
     // Another tab holds it or just finished it
     return advanced ?? (await getEditWithAccess(id, user)).edit
   }
@@ -800,7 +920,7 @@ export class SiteEditorService {
           ])
         )
       )
-      .orderBy(desc(siteEdits.createdAt))
+      .orderBy(newestFirst)
       .limit(MAX_HISTORY)
   }
 }

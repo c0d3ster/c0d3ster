@@ -15,6 +15,7 @@ import {
   SitePlan,
 } from '@/graphql/schema'
 import { db } from '@/libs/DB'
+import { INDEX_VERSION } from '@/libs/siteEditor'
 import * as models from '@/models'
 
 import * as github from './GitHubService'
@@ -101,21 +102,35 @@ const slotId = async (value: string): Promise<string> => {
   return slot.id
 }
 
+const editsWith = (status: SiteEditStatus): Promise<SiteEditRecord[]> =>
+  db.select().from(siteEdits).where(eq(siteEdits.status, status))
+
+// Saves as an editor that has just loaded the site would
+const save = async (
+  changes: { slotId: string; after: string }[],
+  user = client
+): Promise<SiteEditRecord> => {
+  const [draft] = await editsWith(SiteEditStatus.Draft)
+  const [manifest] = await db.select().from(siteManifests)
+  return service.saveDraft(
+    PROJECT,
+    {
+      changes,
+      commitSha: manifest?.commitSha ?? head.sha,
+      draftUpdatedAt: draft?.updatedAt.toISOString(),
+    },
+    user
+  )
+}
+
 const saveTitle = async (
   after = 'Hello',
   user = client
 ): Promise<SiteEditRecord> =>
-  service.saveDraft(
-    PROJECT,
-    [{ slotId: await slotId('Welcome'), after }],
-    user
-  )
+  save([{ slotId: await slotId('Welcome'), after }], user)
 
 const startPublish = async (): Promise<SiteEditRecord> =>
   service.publishEdit((await saveTitle()).id, client)
-
-const editsWith = (status: SiteEditStatus): Promise<SiteEditRecord[]> =>
-  db.select().from(siteEdits).where(eq(siteEdits.status, status))
 
 const setEdit = async (
   id: string,
@@ -211,7 +226,7 @@ describe('access', () => {
 
     const calls = [
       service.getSiteEditor(PROJECT, user),
-      service.saveDraft(PROJECT, [], user),
+      save([], user),
       service.publishEdit(id, user),
       service.getEdit(id, user),
       service.discardEdit(id, user),
@@ -309,6 +324,24 @@ describe('manifest', () => {
   })
 })
 
+describe('saved index', () => {
+  it.each([
+    { indexVersion: 0, mediaHost: 'media.example.com' },
+    { indexVersion: INDEX_VERSION, mediaHost: 'old.example.com' },
+  ])('is built again when it was made with %o', async (builtWith) => {
+    await service.getSiteEditor(PROJECT, client)
+    const [saved] = await db.select().from(siteManifests)
+    if (!saved) throw new Error('No manifest was saved')
+    await db
+      .update(siteManifests)
+      .set({ setup: { ...saved.setup, ...builtWith } })
+
+    await service.getSiteEditor(PROJECT, client)
+
+    expect(github.fetchRepoFiles).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('saveDraft', () => {
   it('keeps one draft and replaces its changes', async () => {
     const first = await saveTitle('Hello')
@@ -321,23 +354,19 @@ describe('saveDraft', () => {
   })
 
   it('refuses a slot that is not on the site', async () => {
-    await expect(
-      service.saveDraft(PROJECT, [{ slotId: 'nope', after: 'Hi' }], client)
-    ).rejects.toMatchObject(code('SITE_EDIT_STALE'))
+    await expect(save([{ slotId: 'nope', after: 'Hi' }])).rejects.toMatchObject(
+      code('SITE_EDIT_STALE')
+    )
   })
 
   it('refuses the same slot twice, and text that cannot be used', async () => {
     const id = await slotId('Welcome')
 
     await expect(
-      service.saveDraft(
-        PROJECT,
-        [
-          { slotId: id, after: 'A' },
-          { slotId: id, after: 'B' },
-        ],
-        client
-      )
+      save([
+        { slotId: id, after: 'A' },
+        { slotId: id, after: 'B' },
+      ])
     ).rejects.toMatchObject(code('BAD_USER_INPUT'))
     await expect(saveTitle('  ')).rejects.toMatchObject(code('BAD_USER_INPUT'))
   })
@@ -349,11 +378,7 @@ describe('saveDraft', () => {
   it("accepts a photo from the project's own media folder", async () => {
     const id = await slotId('/old.jpg')
 
-    const draft = await service.saveDraft(
-      PROJECT,
-      [{ slotId: id, after: PHOTO }],
-      client
-    )
+    const draft = await save([{ slotId: id, after: PHOTO }])
 
     expect(draft.changes[0]).toMatchObject({ kind: 'image', after: PHOTO })
   })
@@ -368,9 +393,69 @@ describe('saveDraft', () => {
   ])('refuses the photo %s', async (after) => {
     const id = await slotId('/old.jpg')
 
+    await expect(save([{ slotId: id, after }])).rejects.toMatchObject(
+      code('BAD_USER_INPUT')
+    )
+  })
+})
+
+describe('saving from an outdated editor', () => {
+  const twins = (first: string, second: string): string =>
+    page(first).replace('Open daily', second)
+
+  it('refuses a change made on an older index', async () => {
+    moveHead('sha-1', twins('Welcome', 'Welcome'))
+    const id = await slotId('Welcome')
+    moveHead('sha-2', twins('Welcome', 'Welcome').replace('<h1>', '<h1 >'))
+    await service.getSiteEditor(PROJECT, client)
+
     await expect(
-      service.saveDraft(PROJECT, [{ slotId: id, after }], client)
-    ).rejects.toMatchObject(code('BAD_USER_INPUT'))
+      service.saveDraft(
+        PROJECT,
+        { changes: [{ slotId: id, after: 'Hi' }], commitSha: 'sha-1' },
+        client
+      )
+    ).rejects.toMatchObject(code('SITE_EDIT_STALE'))
+  })
+
+  it('does not erase changes saved from another tab', async () => {
+    const { updatedAt } = await saveTitle('Hello')
+    const changes = [{ slotId: await slotId('Open daily'), after: 'Closed' }]
+    const saveOver = (draftUpdatedAt?: string): Promise<SiteEditRecord> =>
+      service.saveDraft(
+        PROJECT,
+        { changes, commitSha: 'sha-1', draftUpdatedAt },
+        client
+      )
+    const refused = code('SITE_EDIT_DRAFT_CHANGED')
+
+    await expect(saveOver()).rejects.toMatchObject(refused)
+    await expect(saveOver(minutesAgo(5).toISOString())).rejects.toMatchObject(
+      refused
+    )
+    await expect(saveOver(updatedAt.toISOString())).resolves.toMatchObject({
+      changes: [{ after: 'Closed' }],
+    })
+  })
+})
+
+describe('space around text', () => {
+  it('is no change in JSX text', async () => {
+    await expect(saveTitle(' Welcome ')).resolves.toMatchObject({
+      changes: [],
+    })
+  })
+
+  it('is never published as an empty commit', async () => {
+    const { id, changes } = await saveTitle()
+    await setEdit(id, {
+      changes: changes.map((change) => ({ ...change, after: 'Welcome ' })),
+    })
+
+    await expect(service.publishEdit(id, client)).rejects.toMatchObject(
+      code('BAD_USER_INPUT')
+    )
+    expect(github.createContentBranch).not.toHaveBeenCalled()
   })
 })
 
@@ -385,14 +470,10 @@ describe('stale drafts', () => {
     expect(editor.draft?.changes).toHaveLength(1)
     expect(editor.staleSlotIds).toEqual([stale?.slotId])
 
-    const saved = await service.saveDraft(
-      PROJECT,
-      [
-        { slotId: stale?.slotId ?? '', after: 'Hello' },
-        { slotId: await slotId('Open daily'), after: 'Closed' },
-      ],
-      client
-    )
+    const saved = await save([
+      { slotId: stale?.slotId ?? '', after: 'Hello' },
+      { slotId: await slotId('Open daily'), after: 'Closed' },
+    ])
 
     expect(saved.changes).toHaveLength(2)
     await expect(service.publishEdit(draft.id, client)).rejects.toMatchObject(
@@ -436,7 +517,7 @@ describe('publishing', () => {
   })
 
   it('refuses an empty draft and an edit that is not a draft', async () => {
-    const empty = await service.saveDraft(PROJECT, [], client)
+    const empty = await save([])
 
     await expect(service.publishEdit(empty.id, client)).rejects.toMatchObject(
       code('BAD_USER_INPUT')
@@ -451,11 +532,7 @@ describe('publishing', () => {
 
   it('refuses to save, publish or undo while publishing', async () => {
     const { id: publishedId } = await publishTitle()
-    const draft = await service.saveDraft(
-      PROJECT,
-      [{ slotId: await slotId('Hello'), after: 'Hey' }],
-      client
-    )
+    const draft = await save([{ slotId: await slotId('Hello'), after: 'Hey' }])
     await service.publishEdit(draft.id, client)
     const blocked = code('SITE_EDIT_PUBLISHING')
     const [queued] = await db
@@ -468,15 +545,13 @@ describe('publishing', () => {
       })
       .returning()
 
-    await expect(
-      service.saveDraft(PROJECT, [], client)
-    ).rejects.toMatchObject(blocked)
+    await expect(save([])).rejects.toMatchObject(blocked)
     await expect(
       service.publishEdit(queued?.id ?? '', client)
     ).rejects.toMatchObject(blocked)
-    await expect(
-      service.revertEdit(publishedId, client)
-    ).rejects.toMatchObject(blocked)
+    await expect(service.revertEdit(publishedId, client)).rejects.toMatchObject(
+      blocked
+    )
   })
 
   it('starts once when published from two tabs', async () => {
@@ -500,7 +575,10 @@ describe('publishing', () => {
     const edit = await startPublish()
 
     expect(edit.status).toBe(SiteEditStatus.Failed)
-    expect(edit.error).toContain('no access')
+    expect(edit.error).toBe('The change could not be sent to GitHub')
+    expect(vi.mocked(sendSiteEditFailedEmail).mock.calls[0]?.[0].reason).toBe(
+      'The change could not be sent to GitHub: no access'
+    )
     expect(github.deleteContentBranch).toHaveBeenCalledWith(
       PROJECT,
       edit.branch
@@ -530,19 +608,15 @@ describe('daily cap', () => {
 
   it('refuses the eleventh publish and undo, and keeps the draft', async () => {
     const { id: publishedId } = await publishTitle()
-    const { id } = await service.saveDraft(
-      PROJECT,
-      [{ slotId: await slotId('Hello'), after: 'Hey' }],
-      client
-    )
+    const { id } = await save([{ slotId: await slotId('Hello'), after: 'Hey' }])
     await addAttempts(9, minutesAgo(23 * 60))
 
     await expect(service.publishEdit(id, client)).rejects.toMatchObject(
       code('SITE_EDIT_DAILY_LIMIT')
     )
-    await expect(
-      service.revertEdit(publishedId, client)
-    ).rejects.toMatchObject(code('SITE_EDIT_DAILY_LIMIT'))
+    await expect(service.revertEdit(publishedId, client)).rejects.toMatchObject(
+      code('SITE_EDIT_DAILY_LIMIT')
+    )
     await expect(editsWith(SiteEditStatus.Draft)).resolves.toHaveLength(1)
   })
 
@@ -697,9 +771,9 @@ describe('following a publish', () => {
       status: SiteEditStatus.Failed,
       mergedSha: 'merged-sha',
     })
-    expect(
-      vi.mocked(sendSiteEditFailedEmail).mock.calls[0]?.[0].isMerged
-    ).toBe(true)
+    expect(vi.mocked(sendSiteEditFailedEmail).mock.calls[0]?.[0].isMerged).toBe(
+      true
+    )
     await expect(editsWith(SiteEditStatus.Draft)).resolves.toHaveLength(0)
   })
 
@@ -768,7 +842,7 @@ describe('following a publish', () => {
     })
   })
 
-  it('tries again after a GitHub error, until time runs out', async () => {
+  it('keeps waiting while GitHub errors, and gives up a day later', async () => {
     const { id } = await startPublish()
     vi.mocked(github.readCommitChecks).mockRejectedValue(new Error('502'))
     vi.mocked(github.readMergedSha).mockRejectedValue(new Error('502'))
@@ -780,8 +854,65 @@ describe('following a publish', () => {
     await setEdit(id, { publishStartedAt: minutesAgo(31) })
 
     await expect(service.getEdit(id, client)).resolves.toMatchObject({
+      status: SiteEditStatus.Publishing,
+    })
+    expect(sendSiteEditFailedEmail).not.toHaveBeenCalled()
+
+    await setEdit(id, { publishStartedAt: minutesAgo(24 * 60 + 1) })
+
+    await expect(service.getEdit(id, client)).resolves.toMatchObject({
       status: SiteEditStatus.Failed,
     })
+  })
+
+  it('queries and merges without holding a transaction', async () => {
+    const { id } = await startPublish()
+    // A query here would never return if a transaction were open
+    vi.mocked(github.mergePullRequest).mockImplementation(async () => {
+      await db.select().from(projects)
+      return { status: 'merged', sha: 'merged-sha' }
+    })
+
+    await expect(service.getEdit(id, client)).resolves.toMatchObject({
+      mergedSha: 'merged-sha',
+    })
+  })
+
+  it('takes over from a poll that never let go', async () => {
+    const { id } = await startPublish()
+    await setEdit(id, { updatedAt: new Date(Date.now() + 60_000) })
+
+    await service.getEdit(id, client)
+
+    expect(github.mergePullRequest).not.toHaveBeenCalled()
+
+    await setEdit(id, { updatedAt: minutesAgo(1) })
+
+    await expect(service.getEdit(id, client)).resolves.toMatchObject({
+      mergedSha: 'merged-sha',
+    })
+  })
+
+  it.each([
+    ['the edit is read', (id: string) => service.getEdit(id, client)],
+    ['the editor is opened', () => service.getSiteEditor(PROJECT, client)],
+  ])('publishes a timed out edit that went live, when %s', async (_, look) => {
+    const { id } = await startPublish()
+    await service.getEdit(id, client)
+    await setEdit(id, { publishStartedAt: minutesAgo(31) })
+    await service.getEdit(id, client)
+    vi.mocked(github.readCommitDeployment).mockResolvedValue({
+      previewUrl: null,
+      production: 'success',
+    })
+
+    await look(id)
+
+    const [live] = await editsWith(SiteEditStatus.Published)
+
+    expect(live).toMatchObject({ id, error: null })
+    expect(live?.publishedAt).toBeInstanceOf(Date)
+    expect(sendSiteEditFailedEmail).toHaveBeenCalledTimes(1)
   })
 
   it('stays failed when the cleanup and the email fail', async () => {
@@ -803,11 +934,9 @@ describe('following a publish', () => {
 describe('revertEdit', () => {
   it('publishes the opposite and leaves the open draft alone', async () => {
     const { id } = await publishTitle()
-    const draft = await service.saveDraft(
-      PROJECT,
-      [{ slotId: await slotId('Open daily'), after: 'Closed' }],
-      client
-    )
+    const draft = await save([
+      { slotId: await slotId('Open daily'), after: 'Closed' },
+    ])
 
     const revert = await service.revertEdit(id, client)
 
@@ -837,13 +966,7 @@ describe('revertEdit', () => {
 
   it('can bring back a photo that was not in our storage', async () => {
     const { id } = await service.publishEdit(
-      (
-        await service.saveDraft(
-          PROJECT,
-          [{ slotId: await slotId('/old.jpg'), after: PHOTO }],
-          client
-        )
-      ).id,
+      (await save([{ slotId: await slotId('/old.jpg'), after: PHOTO }])).id,
       client
     )
     await setEdit(id, { status: SiteEditStatus.Published })
@@ -885,13 +1008,37 @@ describe('discardEdit and getEdits', () => {
     )
   })
 
+  it('orders by when publishing started, not when the draft opened', async () => {
+    const add = async (
+      createdAt: Date,
+      publishStartedAt: Date
+    ): Promise<string | undefined> => {
+      const [edit] = await db
+        .insert(siteEdits)
+        .values({
+          projectId: PROJECT,
+          createdBy: client.id,
+          source: SiteEditSource.Manual,
+          status: SiteEditStatus.Failed,
+          createdAt,
+          publishStartedAt,
+        })
+        .returning()
+      return edit?.id
+    }
+    const oldDraft = await add(minutesAgo(500), minutesAgo(1))
+    const newDraft = await add(minutesAgo(100), minutesAgo(90))
+
+    const edits = await service.getEdits(PROJECT, client)
+    const { latestFailed } = await service.getSiteEditor(PROJECT, client)
+
+    expect(edits.map(({ id }) => id)).toEqual([oldDraft, newDraft])
+    expect(latestFailed?.id).toBe(oldDraft)
+  })
+
   it('lists what was published, without drafts', async () => {
     const { id } = await publishTitle()
-    await service.saveDraft(
-      PROJECT,
-      [{ slotId: await slotId('Hello'), after: 'Hey' }],
-      client
-    )
+    await save([{ slotId: await slotId('Hello'), after: 'Hey' }])
 
     const edits = await service.getEdits(PROJECT, client)
 

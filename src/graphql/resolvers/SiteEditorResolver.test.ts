@@ -72,7 +72,7 @@ describe('SiteEditorResolver', () => {
     ['siteEditor', () => resolver.siteEditor('p')],
     ['siteEdit', () => resolver.siteEdit('e')],
     ['siteEdits', () => resolver.siteEdits('p')],
-    ['saveSiteDraft', () => resolver.saveSiteDraft('p', [])],
+    ['saveSiteDraft', () => resolver.saveSiteDraft('p', [], 'sha-1')],
     ['publishSiteEdit', () => resolver.publishSiteEdit('e')],
     ['discardSiteEdit', () => resolver.discardSiteEdit('e')],
     ['revertSiteEdit', () => resolver.revertSiteEdit('e')],
@@ -84,6 +84,7 @@ describe('SiteEditorResolver', () => {
     await expect(call()).rejects.toThrow('Unauthorized')
 
     Object.values(siteEditorService).forEach((method) =>
-      expect(method).not.toHaveBeenCalled())
+      expect(method).not.toHaveBeenCalled()
+    )
   })
 })
