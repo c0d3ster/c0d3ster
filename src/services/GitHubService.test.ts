@@ -11,6 +11,7 @@ import {
   contentCommitMessage,
   createContentBranch,
   createRepoFromTemplate,
+  deleteContentBranch,
   fetchRepoFiles,
   listRepoFiles,
   mergePullRequest,
@@ -18,6 +19,7 @@ import {
   readCommitChecks,
   readCommitDeployment,
   readDefaultBranchHead,
+  readMergedSha,
 } from './GitHubService'
 
 const mockEnv = vi.hoisted(() => ({
@@ -1056,6 +1058,42 @@ describe('GitHubService client repos', () => {
       })
 
       await expect(closePullRequest(projectId, 7)).resolves.toBeUndefined()
+    })
+  })
+
+  describe('readMergedSha', () => {
+    it('should return the merge commit only when merged', async () => {
+      mockRoutes({ 'GET /pulls/7': () => json(pullRequest()) })
+
+      await expect(readMergedSha(projectId, 7)).resolves.toBeNull()
+
+      const merged = pullRequest({
+        state: 'closed',
+        merged: true,
+        merge_commit_sha: 'merged-sha',
+      })
+      mockRoutes({ 'GET /pulls/7': () => json(merged) })
+
+      await expect(readMergedSha(projectId, 7)).resolves.toBe('merged-sha')
+    })
+  })
+
+  describe('deleteContentBranch', () => {
+    it('should delete a content branch, even one already gone', async () => {
+      const route = 'DELETE /git/refs/heads/content/edit-1'
+      mockRoutes({
+        [route]: () => json({ message: 'Reference does not exist' }, 422),
+      })
+
+      await deleteContentBranch(projectId, 'content/edit-1')
+
+      expect(requests()).toEqual([route])
+    })
+
+    it('should refuse any other branch', async () => {
+      await expect(deleteContentBranch(projectId, 'main')).rejects.toMatchObject(
+        { extensions: { code: 'GITHUB_BRANCH_REFUSED' } }
+      )
     })
   })
 

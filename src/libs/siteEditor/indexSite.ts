@@ -3,6 +3,9 @@ import type { SiteSetup, SiteSlot } from '@/models'
 import { indexSourceFile } from './indexSourceFile'
 import { readSiteSetup, SETUP_FILES } from './siteSetup'
 
+// Bump when a change to the indexer should make saved manifests be built again
+export const INDEX_VERSION = 1
+
 export const MAX_FILES = 200
 export const MAX_FILE_BYTES = 200 * 1024
 export const MAX_SLOTS = 2000

@@ -948,6 +948,31 @@ export const mergePullRequest = async (
   return { status: 'not_ready', reason }
 }
 
+/** The commit a pull request was merged as, or null when it isn't merged. */
+export const readMergedSha = async (
+  projectId: string,
+  prNumber: number
+): Promise<string | null> => {
+  const repo = await getClientRepo(projectId)
+  const { merged, merge_commit_sha: sha } = await readPullRequest(
+    repo,
+    prNumber
+  )
+  return merged ? sha : null
+}
+
+const deleteBranch = async (
+  repo: ClientRepo,
+  branch: string
+): Promise<void> => {
+  const res = await sendToRepo(repo, `/git/refs/${refPath(branch)}`, 'DELETE')
+  if (res.ok || res.status === 404) return
+  const body = await res.text()
+  // GitHub's answer for a branch that is already gone
+  if (res.status === 422 && body.includes('Reference does not exist')) return
+  failRequest(repo, 'delete branch', { status: res.status, body })
+}
+
 /** Closes a pull request if it is still open, and deletes its branch. Safe to repeat. */
 export const closePullRequest = async (
   projectId: string,
@@ -971,18 +996,23 @@ export const closePullRequest = async (
   }
 
   // A branch in a fork isn't ours to delete
-  if (!isOwnBranch) return
+  if (isOwnBranch) await deleteBranch(repo, head.ref)
+}
 
-  const res = await sendToRepo(
-    repo,
-    `/git/refs/${refPath(head.ref)}`,
-    'DELETE'
-  )
-  if (res.ok || res.status === 404) return
-  const body = await res.text()
-  // GitHub's answer for a branch that is already gone
-  if (res.status === 422 && body.includes('Reference does not exist')) return
-  failRequest(repo, 'delete branch', { status: res.status, body })
+// Every branch made by createContentBranch for the site editor starts with this
+export const CONTENT_BRANCH_PREFIX = 'content/'
+
+/** Deletes an edit's branch that has no known pull request. Safe to repeat. */
+export const deleteContentBranch = async (
+  projectId: string,
+  branch: string
+): Promise<void> => {
+  if (!branch.startsWith(CONTENT_BRANCH_PREFIX)) {
+    throw new GraphQLError('Only content branches can be deleted', {
+      extensions: { code: 'GITHUB_BRANCH_REFUSED' },
+    })
+  }
+  await deleteBranch(await getClientRepo(projectId), branch)
 }
 
 const DEPLOY_STATES: Record<string, DeployState> = {
