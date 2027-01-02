@@ -260,6 +260,13 @@
       "when": 1798732151247,
       "tag": "0036_add_site_preview_placement",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798861918525,
+      "tag": "0037_add_site_editor",
+      "breakpoints": true
     }
   ]
 }
