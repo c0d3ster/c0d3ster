@@ -1062,7 +1062,7 @@ describe('GitHubService client repos', () => {
   describe('readCommitDeployment', () => {
     const list = `GET /deployments?sha=${headSha}&per_page=100`
     const status = (id: number) =>
-      `GET /deployments/${id}/statuses?per_page=1`
+      `GET /deployments/${id}/statuses?per_page=100`
 
     it('should read the preview URL and production state from GitHub', async () => {
       mockRoutes({
@@ -1094,6 +1094,117 @@ describe('GitHubService client repos', () => {
         production: 'none',
       })
     })
+
+    it('should report no deployment yet without a Vercel token', async () => {
+      mockEnv.VERCEL_TOKEN = undefined
+      mockRoutes({ [list]: () => json([]) })
+
+      await expect(readCommitDeployment(projectId, headSha)).resolves.toEqual({
+        previewUrl: null,
+        production: 'none',
+      })
+    })
+
+    it('should count inactive as success only for a deployment that was live', async () => {
+      const url = 'https://p.vercel.app'
+      mockRoutes({
+        [list]: () =>
+          json([
+            { id: 2, environment: 'Production' },
+            { id: 1, environment: 'Preview' },
+          ]),
+        [status(1)]: () =>
+          json([
+            { state: 'inactive' },
+            { state: 'success', environment_url: url },
+          ]),
+        [status(2)]: () => json([{ state: 'inactive' }]),
+        'GET /deployments?environment=Production&per_page=10': () =>
+          json([{ id: 2, environment: 'Production' }]),
+      })
+
+      await expect(readCommitDeployment(projectId, headSha)).resolves.toEqual({
+        previewUrl: url,
+        production: 'failure',
+      })
+    })
+
+    it('should give no preview URL for a cancelled build', async () => {
+      mockRoutes({
+        [list]: () => json([{ id: 1, environment: 'Preview' }]),
+        [status(1)]: () =>
+          json([
+            { state: 'inactive', environment_url: 'https://p.vercel.app' },
+          ]),
+      })
+
+      await expect(readCommitDeployment(projectId, headSha)).resolves.toEqual({
+        previewUrl: null,
+        production: 'none',
+      })
+    })
+
+    it.each([
+      ['success', 'success'],
+      ['in_progress', 'pending'],
+      ['failure', 'failure'],
+    ])(
+      'should judge a cancelled build by a newer one in %s',
+      async (newer, production) => {
+        mockRoutes({
+          [list]: () => json([{ id: 2, environment: 'Production' }]),
+          [status(2)]: () => json([{ state: 'inactive' }]),
+          'GET /deployments?environment=Production&per_page=10': () =>
+            json([
+              { id: 3, environment: 'Production' },
+              { id: 2, environment: 'Production' },
+              { id: 1, environment: 'Production' },
+            ]),
+          [status(3)]: () => json([{ state: newer }]),
+        })
+
+        await expect(
+          readCommitDeployment(projectId, headSha)
+        ).resolves.toMatchObject({ production })
+      }
+    )
+
+    it('should read only the project named after the repo', async () => {
+      mockRoutes({
+        [list]: () =>
+          json([
+            { id: 2, environment: 'Production – other' },
+            { id: 1, environment: 'Production – client-site' },
+          ]),
+        [status(1)]: () => json([{ state: 'success' }]),
+      })
+
+      await expect(
+        readCommitDeployment(projectId, headSha)
+      ).resolves.toMatchObject({ production: 'success' })
+    })
+
+    it.each([
+      ['failure', 'failure'],
+      ['in_progress', 'pending'],
+    ])(
+      'should count a %s of any project when none is named after the repo',
+      async (other, production) => {
+        mockRoutes({
+          [list]: () =>
+            json([
+              { id: 2, environment: 'Production – web' },
+              { id: 1, environment: 'Production – docs' },
+            ]),
+          [status(2)]: () => json([{ state: 'success' }]),
+          [status(1)]: () => json([{ state: other }]),
+        })
+
+        await expect(
+          readCommitDeployment(projectId, headSha)
+        ).resolves.toMatchObject({ production })
+      }
+    )
 
     it('should ask Vercel when GitHub has no deployment', async () => {
       const meta = {

@@ -207,6 +207,71 @@ describe('VercelService', () => {
       })
     })
 
+    const production = (overrides: Record<string, unknown> = {}) =>
+      deployment({
+        target: 'production',
+        projectId: 'prj_site',
+        created: 100,
+        ...overrides,
+      })
+
+    it('should read only the project named after the repo', async () => {
+      mockDeployments(
+        production({ name: 'other', projectId: 'a', readyState: 'ERROR' }),
+        production({ name: 'client-site' })
+      )
+
+      await expect(
+        readVercelDeployment('client-site', sha)
+      ).resolves.toMatchObject({ production: 'success' })
+    })
+
+    it.each([
+      ['ERROR', 'failure'],
+      ['BUILDING', 'pending'],
+    ])(
+      'should count a %s of any project when none is named after the repo',
+      async (readyState, state) => {
+        mockDeployments(
+          production({ name: 'web', projectId: 'a' }),
+          production({ name: 'docs', projectId: 'b', readyState })
+        )
+
+        await expect(
+          readVercelDeployment('client-site', sha)
+        ).resolves.toMatchObject({ production: state })
+      }
+    )
+
+    it.each([
+      ['READY', 'success'],
+      ['BUILDING', 'pending'],
+      ['ERROR', 'failure'],
+      ['CANCELED', 'failure'],
+    ])(
+      'should judge a cancelled build by a newer one in %s',
+      async (readyState, state) => {
+        mockDeployments(production({ readyState: 'CANCELED' }))
+        mockDeployments(production({ created: 200, readyState }))
+
+        await expect(
+          readVercelDeployment('client-site', sha)
+        ).resolves.toMatchObject({ production: state })
+        expect(mockFetch.mock.calls[1]![0]).toBe(
+          'https://api.vercel.com/v7/deployments?projectId=prj_site&target=production&since=100&limit=100'
+        )
+      }
+    )
+
+    it('should fail a cancelled build with nothing newer', async () => {
+      mockDeployments(production({ readyState: 'CANCELED' }))
+      mockDeployments(production({ readyState: 'CANCELED' }))
+
+      await expect(
+        readVercelDeployment('client-site', sha)
+      ).resolves.toMatchObject({ production: 'failure' })
+    })
+
     it('should throw VERCEL_DEPLOYMENT_LOOKUP_FAILED on API error', async () => {
       mockFetch.mockResolvedValueOnce(new Response('no', { status: 403 }))
 

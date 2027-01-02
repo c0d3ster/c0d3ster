@@ -102,7 +102,8 @@ are covered. Repository permissions:
 | Checks | Read | Naming the failed job. Optional: if the token can't have it, the failed workflow is named instead |
 | Metadata | Read | Required by GitHub |
 
-`VERCEL_TOKEN` is also used to read deployments of client repos that have none on GitHub.
+`VERCEL_TOKEN` is also used to read deployments of client repos that have none on GitHub. Without it, those
+show as not deployed yet.
 
 #### GitHub App for bootstrapping new repos
 

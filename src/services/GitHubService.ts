@@ -10,9 +10,17 @@ import { Env } from '@/libs/Env'
 import { logger } from '@/libs/Logger'
 import { schemas } from '@/models'
 
-import type { CommitDeployment, DeployState } from './VercelService'
+import type {
+  BuildState,
+  CommitDeployment,
+  DeployState,
+} from './VercelService'
 
-import { readVercelDeployment } from './VercelService'
+import {
+  combineDeployStates,
+  readVercelDeployment,
+  successorState,
+} from './VercelService'
 
 const GITHUB_API = 'https://api.github.com'
 
@@ -979,10 +987,98 @@ export const closePullRequest = async (
 
 const DEPLOY_STATES: Record<string, DeployState> = {
   success: 'success',
-  // Was live until a newer deployment replaced it
-  inactive: 'success',
   failure: 'failure',
   error: 'failure',
+}
+
+const deploymentListSchema = z.array(
+  z.object({ id: z.number(), environment: z.string() })
+)
+
+type Deployment = z.infer<typeof deploymentListSchema>[number]
+
+/**
+ * The newest deployment of each Vercel project, from a list that is newest first.
+ * Vercel names environments "Preview" and "Production", with the project added
+ * when a repo has several. The project named after the repo is the site, as
+ * provisioning creates it; without that one, they all count. Other environments,
+ * such as github-pages, are not the site.
+ */
+const newestPerProject = (
+  deployments: Deployment[],
+  kind: 'preview' | 'production',
+  repoName: string
+): Deployment[] => {
+  const matches = deployments.filter(({ environment }) =>
+    new RegExp(`^${kind}\\b`, 'i').test(environment)
+  )
+  const own = matches.find(
+    ({ environment }) =>
+      environment.replace(/^\w+\s*[–—-]\s*/, '').toLowerCase() ===
+      repoName.toLowerCase()
+  )
+  if (own) return [own]
+
+  const newest = new Map<string, Deployment>()
+  for (const deployment of matches) {
+    if (!newest.has(deployment.environment)) {
+      newest.set(deployment.environment, deployment)
+    }
+  }
+  return [...newest.values()]
+}
+
+type DeploymentStatus = { state: BuildState; url: string | null }
+
+const readDeploymentStatus = async (
+  repo: ClientRepo,
+  id: number
+): Promise<DeploymentStatus> => {
+  // Newest first
+  const statuses = await readFromRepo(
+    repo,
+    'read deployment status',
+    `/deployments/${id}/statuses?per_page=${PAGE_SIZE}`,
+    z.array(
+      z.object({ state: z.string(), environment_url: z.string().nullish() })
+    )
+  )
+  const [latest] = statuses
+  // GitHub marks a deployment inactive once a newer one replaces it, but Vercel also uses
+  // it for a build that was cancelled and never went live
+  if (latest?.state === 'inactive') {
+    const live = statuses.find(({ state }) => state === 'success')
+    if (!live) return { state: 'cancelled', url: null }
+    return {
+      state: 'success',
+      url: latest.environment_url || live.environment_url || null,
+    }
+  }
+  return {
+    state: DEPLOY_STATES[latest?.state ?? ''] ?? 'pending',
+    url: latest?.environment_url || null,
+  }
+}
+
+const readProductionState = async (
+  repo: ClientRepo,
+  { id, environment }: Deployment
+): Promise<DeployState> => {
+  const { state } = await readDeploymentStatus(repo, id)
+  if (state !== 'cancelled') return state
+
+  const latest = await readFromRepo(
+    repo,
+    'list deployments',
+    `/deployments?environment=${encodeURIComponent(environment)}&per_page=10`,
+    deploymentListSchema
+  )
+  const newer = await Promise.all(
+    latest
+      .filter((other) => other.id > id)
+      .map((other) => readDeploymentStatus(repo, other.id))
+  )
+  return successorState(newer.map((status) => status.state))
 }
 
 /**
@@ -998,44 +1094,28 @@ export const readCommitDeployment = async (
     repo,
     'list deployments',
     `/deployments?sha=${encodeURIComponent(commitSha)}&per_page=${PAGE_SIZE}`,
-    z.array(z.object({ id: z.number(), environment: z.string() }))
+    deploymentListSchema
   )
 
-  // Newest first. Vercel names them "Preview" and "Production", with the project added when a
-  // repo has several. Others, such as github-pages, are not the site.
-  const preview = deployments.find(({ environment }) =>
-    /^preview\b/i.test(environment)
-  )
-  const production = deployments.find(({ environment }) =>
-    /^production\b/i.test(environment)
-  )
-  if (!preview && !production) {
+  const previews = newestPerProject(deployments, 'preview', repo.name)
+  const productions = newestPerProject(deployments, 'production', repo.name)
+  if (previews.length === 0 && productions.length === 0) {
+    // Normal right after a push. The token is optional, so there may be nobody else to ask.
+    if (!Env.VERCEL_TOKEN) return { previewUrl: null, production: 'none' }
     return readVercelDeployment(repo.name, commitSha)
   }
 
-  const readStatus = async (
-    id: number
-  ): Promise<{ state: DeployState; url: string | null }> => {
-    const [latest] = await readFromRepo(
-      repo,
-      'read deployment status',
-      `/deployments/${id}/statuses?per_page=1`,
-      z.array(
-        z.object({ state: z.string(), environment_url: z.string().nullish() })
-      )
-    )
-    return {
-      state: DEPLOY_STATES[latest?.state ?? ''] ?? 'pending',
-      url: latest?.environment_url || null,
-    }
-  }
-
-  const [previewStatus, productionStatus] = await Promise.all([
-    preview ? readStatus(preview.id) : null,
-    production ? readStatus(production.id) : null,
+  const [previewStatuses, productionStates] = await Promise.all([
+    Promise.all(previews.map(({ id }) => readDeploymentStatus(repo, id))),
+    Promise.all(
+      productions.map((deployment) => readProductionState(repo, deployment))
+    ),
   ])
+  const isPreviewReady = previewStatuses.every(
+    ({ state }) => state === 'success'
+  )
   return {
-    previewUrl: previewStatus?.state === 'success' ? previewStatus.url : null,
-    production: productionStatus?.state ?? 'none',
+    previewUrl: isPreviewReady ? (previewStatuses[0]?.url ?? null) : null,
+    production: combineDeployStates(productionStates),
   }
 }
