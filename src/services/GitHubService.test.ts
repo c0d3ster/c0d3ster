@@ -667,11 +667,33 @@ describe('GitHubService client repos', () => {
   })
 
   describe('readCommitChecks', () => {
-    const run = (name: string, conclusion: string | null = 'success') => ({
-      name,
-      status: conclusion ? 'completed' : 'in_progress',
-      conclusion,
-    })
+    let runId = 0
+    // Works as a check run and as a workflow run, each run of its own workflow by default
+    const run = (
+      name: string,
+      conclusion: string | null = 'success',
+      overrides: Record<string, unknown> = {}
+    ) => {
+      runId += 1
+      return {
+        id: runId,
+        workflow_id: runId,
+        event: 'push',
+        name,
+        status: conclusion ? 'completed' : 'in_progress',
+        conclusion,
+        ...overrides,
+      }
+    }
+    const job = (
+      name: string,
+      conclusion: string | null,
+      suiteId: number
+    ) =>
+      run(name, conclusion, {
+        app: { slug: 'github-actions' },
+        check_suite: { id: suiteId },
+      })
     const mockChecks = ({
       checkRuns = [] as unknown[] | 'forbidden',
       workflowRuns = [] as unknown[],
@@ -761,6 +783,111 @@ describe('GitHubService client repos', () => {
       await expect(readCommitChecks(projectId, headSha)).resolves.toEqual({
         state: 'failure',
         failed: ['CI'],
+      })
+    })
+
+    it('should throw on a 403 that is not about access', async () => {
+      mockRoutes({
+        [`GET /commits/${headSha}/check-runs?per_page=100`]: () =>
+          json({ message: 'API rate limit exceeded' }, 403),
+        [`GET /actions/runs?head_sha=${headSha}&per_page=100`]: () =>
+          json({ total_count: 1, workflow_runs: [run('CI')] }),
+        [`GET /commits/${headSha}/status?per_page=100`]: () =>
+          json({ total_count: 0, statuses: [] }),
+      })
+
+      await expect(readCommitChecks(projectId, headSha)).rejects.toMatchObject({
+        extensions: { code: 'GITHUB_REQUEST_FAILED' },
+      })
+    })
+
+    it('should log that app check runs could not be read', async () => {
+      const warn = vi.spyOn(logger, 'warn')
+      mockChecks({ checkRuns: 'forbidden', workflowRuns: [run('CI')] })
+
+      await readCommitChecks(projectId, headSha)
+
+      expect(warn).toHaveBeenCalledWith('App check runs could not be read', {
+        repo: 'client-site',
+      })
+    })
+
+    it.each([
+      [59, 'pending'],
+      [61, 'success'],
+    ])(
+      'should be judged %i seconds after the last report as %s',
+      async (seconds, state) => {
+        const at = (ago: number): string =>
+          new Date(Date.now() - ago * 1000).toISOString()
+        mockChecks({
+          workflowRuns: [run('CI', 'success', { updated_at: at(600) })],
+          statuses: [
+            { context: 'Vercel', state: 'success', updated_at: at(seconds) },
+          ],
+        })
+
+        await expect(
+          readCommitChecks(projectId, headSha)
+        ).resolves.toMatchObject({ state })
+      }
+    )
+
+    it('should judge only the newest run of a workflow and event', async () => {
+      const older = run('CI', 'failure', { workflow_id: 1 })
+      const newer = run('CI', 'success', { workflow_id: 1 })
+      mockChecks({ workflowRuns: [newer, older] })
+
+      await expect(readCommitChecks(projectId, headSha)).resolves.toMatchObject({
+        state: 'success',
+      })
+    })
+
+    it.each([
+      ['success', 'success'],
+      [null, 'pending'],
+      ['skipped', 'failure'],
+    ])(
+      'should judge a cancelled run beside one that ended as %s',
+      async (conclusion, state) => {
+        mockChecks({
+          checkRuns: [job('build', 'cancelled', 5)],
+          workflowRuns: [
+            run('CI', 'cancelled', { workflow_id: 1, check_suite_id: 5 }),
+            run('CI', conclusion, { workflow_id: 1, event: 'pull_request' }),
+          ],
+        })
+
+        await expect(
+          readCommitChecks(projectId, headSha)
+        ).resolves.toMatchObject({ state })
+      }
+    )
+
+    it('should let the workflow run decide how its jobs went', async () => {
+      mockChecks({
+        checkRuns: [job('optional', 'failure', 5)],
+        workflowRuns: [run('CI', 'success', { check_suite_id: 5 })],
+      })
+
+      await expect(readCommitChecks(projectId, headSha)).resolves.toEqual({
+        state: 'success',
+        failed: [],
+      })
+    })
+
+    it('should name the failed jobs of the failed workflow only', async () => {
+      mockChecks({
+        checkRuns: [job('optional', 'failure', 5), job('unit', 'failure', 6)],
+        workflowRuns: [
+          run('Extras', 'success', { check_suite_id: 5 }),
+          run('CI', 'failure', { check_suite_id: 6 }),
+        ],
+      })
+
+      await expect(readCommitChecks(projectId, headSha)).resolves.toEqual({
+        state: 'failure',
+        failed: ['unit'],
       })
     })
 

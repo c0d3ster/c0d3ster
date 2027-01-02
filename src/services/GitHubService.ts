@@ -647,6 +647,11 @@ type CommitChecks = {
 }
 
 const PASSING_CONCLUSIONS = ['success', 'neutral', 'skipped']
+// The app behind the check runs of workflow jobs
+const ACTIONS_APP = 'github-actions'
+// How long the reports on a commit must stay unchanged before they count as a pass. The first
+// reporter can pass before the others have registered.
+const SETTLE_MS = 60_000
 
 const runSchema = z.object({
   name: z.string().nullish(),
@@ -654,17 +659,71 @@ const runSchema = z.object({
   conclusion: z.string().nullable(),
 })
 
-type CheckResult = { name: string; state: CommitChecks['state'] }
+const checkRunSchema = runSchema.extend({
+  app: z.object({ slug: z.string().nullish() }).nullish(),
+  check_suite: z.object({ id: z.number() }).nullish(),
+  started_at: z.string().nullish(),
+  completed_at: z.string().nullish(),
+})
 
-const toCheckResult = ({
-  name,
-  status,
-  conclusion,
-}: z.infer<typeof runSchema>): CheckResult => {
-  const label = name ?? 'Unnamed check'
-  if (status !== 'completed') return { name: label, state: 'pending' }
+const workflowRunSchema = runSchema.extend({
+  id: z.number(),
+  workflow_id: z.number(),
+  event: z.string(),
+  check_suite_id: z.number().nullish(),
+  updated_at: z.string().nullish(),
+})
+
+type WorkflowRun = z.infer<typeof workflowRunSchema>
+
+type CheckResult = {
+  name: string
+  state: CommitChecks['state']
+  // When it last changed, or 0 if GitHub did not say
+  changedAt: number
+  // Ties a job to its workflow run
+  suiteId?: number
+}
+
+const toTime = (timestamp: string | null | undefined): number =>
+  timestamp ? Date.parse(timestamp) : 0
+
+const toCheckResult = (
+  { name, status, conclusion }: z.infer<typeof runSchema>,
+  changedAt: string | null | undefined,
+  suiteId?: number
+): CheckResult => {
+  const result = {
+    name: name ?? 'Unnamed check',
+    changedAt: toTime(changedAt),
+    suiteId,
+  }
+  if (status !== 'completed') return { ...result, state: 'pending' }
   const passed = PASSING_CONCLUSIONS.includes(conclusion ?? '')
-  return { name: label, state: passed ? 'success' : 'failure' }
+  return { ...result, state: passed ? 'success' : 'failure' }
+}
+
+/**
+ * Keeps the newest run of each workflow and event. A cancelled one is also
+ * dropped when the same workflow ran for another event, as a concurrency group
+ * cancels the run that the other one replaces.
+ */
+const currentRuns = (runs: WorkflowRun[]): WorkflowRun[] => {
+  const newest = new Map<string, WorkflowRun>()
+  for (const run of runs) {
+    const key = `${run.workflow_id}:${run.event}`
+    if ((newest.get(key)?.id ?? 0) < run.id) newest.set(key, run)
+  }
+  const kept = [...newest.values()]
+  return kept.filter(
+    ({ conclusion, workflow_id: workflowId }) =>
+      conclusion !== 'cancelled' ||
+      !kept.some(
+        (other) =>
+          other.workflow_id === workflowId &&
+          !['cancelled', 'skipped'].includes(other.conclusion ?? '')
+      )
+  )
 }
 
 const failedNames = (checks: CheckResult[]): string[] =>
@@ -674,7 +733,8 @@ const failedNames = (checks: CheckResult[]): string[] =>
  * Combines check runs, workflow runs and commit statuses. Workflow runs are
  * needed even when check runs are readable: a job that `needs` another has no
  * check run until that one ends, so the check runs alone can all look finished
- * halfway through.
+ * halfway through. They also decide how workflow jobs went, since a job with
+ * `continue-on-error` fails its check run but not its workflow.
  */
 export const readCommitChecks = async (
   projectId: string,
@@ -690,21 +750,46 @@ export const readCommitChecks = async (
     }
   }
 
-  const readCheckRuns = async (): Promise<CheckResult[]> => {
+  const readCheckRuns = async (): Promise<{
+    jobs: CheckResult[]
+    appChecks: CheckResult[]
+  }> => {
+    const action = 'read check runs'
     const res = await sendToRepo(
       repo,
       `/commits/${sha}/check-runs?per_page=${PAGE_SIZE}`
     )
-    // Fine-grained tokens may not be able to read check runs; workflow runs cover it
-    if (res.status === 403) return []
+    if (res.status === 403) {
+      const body = await res.text()
+      // A rate limit is also a 403, and must not pass for a commit without checks
+      if (!body.includes('Resource not accessible')) {
+        return failRequest(repo, action, { status: res.status, body })
+      }
+      // Fine-grained tokens may not be able to read check runs; workflow runs cover the jobs
+      logger.warn('App check runs could not be read', { repo: repo.name })
+      return { jobs: [], appChecks: [] }
+    }
     const { total_count: total, check_runs: runs } = await parseResponse(
       repo,
-      'read check runs',
+      action,
       res,
-      z.object({ total_count: z.number(), check_runs: z.array(runSchema) })
+      z.object({
+        total_count: z.number(),
+        check_runs: z.array(checkRunSchema),
+      })
     )
     assertComplete(total, runs.length)
-    return runs.map(toCheckResult)
+    const toResults = (isJob: boolean): CheckResult[] =>
+      runs
+        .filter(({ app }) => (app?.slug === ACTIONS_APP) === isJob)
+        .map((run) =>
+          toCheckResult(
+            run,
+            run.completed_at ?? run.started_at,
+            run.check_suite?.id
+          )
+        )
+    return { jobs: toResults(true), appChecks: toResults(false) }
   }
 
   const readWorkflowRuns = async (): Promise<CheckResult[]> => {
@@ -712,10 +797,15 @@ export const readCommitChecks = async (
       repo,
       'read workflow runs',
       `/actions/runs?head_sha=${sha}&per_page=${PAGE_SIZE}`,
-      z.object({ total_count: z.number(), workflow_runs: z.array(runSchema) })
+      z.object({
+        total_count: z.number(),
+        workflow_runs: z.array(workflowRunSchema),
+      })
     )
     assertComplete(total, runs.length)
-    return runs.map(toCheckResult)
+    return currentRuns(runs).map((run) =>
+      toCheckResult(run, run.updated_at, run.check_suite_id ?? undefined)
+    )
   }
 
   const readStatuses = async (): Promise<CheckResult[]> => {
@@ -729,36 +819,49 @@ export const readCommitChecks = async (
           z.object({
             context: z.string(),
             state: z.enum(['pending', 'success', 'failure', 'error']),
+            updated_at: z.string().nullish(),
           })
         ),
       })
     )
     assertComplete(total, statuses.length)
-    return statuses.map(({ context, state }) => ({
+    return statuses.map(({ context, state, updated_at: updatedAt }) => ({
       name: context,
       state: state === 'error' ? 'failure' : state,
+      changedAt: toTime(updatedAt),
     }))
   }
 
-  const [checkRuns, workflowRuns, statuses] = await Promise.all([
+  const [{ jobs, appChecks }, workflowRuns, statuses] = await Promise.all([
     readCheckRuns(),
     readWorkflowRuns(),
     readStatuses(),
   ])
 
-  // A failed job also fails its workflow, so name the workflow only when no job is known
-  const failedJobs = failedNames(checkRuns)
+  // Name the failed jobs of a failed workflow, or the workflow when no job is known
+  const failedWorkflows = workflowRuns
+    .filter(({ state }) => state === 'failure')
+    .flatMap(({ name, suiteId }) => {
+      const names = failedNames(
+        jobs.filter((job) => suiteId !== undefined && job.suiteId === suiteId)
+      )
+      return names.length > 0 ? names : [name]
+    })
   const failed = [
     ...new Set([
-      ...(failedJobs.length > 0 ? failedJobs : failedNames(workflowRuns)),
+      ...failedWorkflows,
+      ...failedNames(appChecks),
       ...failedNames(statuses),
     ]),
   ]
   if (failed.length > 0) return { state: 'failure', failed }
 
-  const all = [...checkRuns, ...workflowRuns, ...statuses]
+  const reports = [...appChecks, ...workflowRuns, ...statuses]
+  const lastChange = Math.max(0, ...reports.map(({ changedAt }) => changedAt))
   const isPending =
-    all.length === 0 || all.some(({ state }) => state === 'pending')
+    reports.length === 0 ||
+    reports.some(({ state }) => state === 'pending') ||
+    Date.now() - lastChange < SETTLE_MS
   return { state: isPending ? 'pending' : 'success', failed: [] }
 }
 
