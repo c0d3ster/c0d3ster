@@ -37,7 +37,7 @@ export const ProjectCard = ({ project }: ProjectCardProps) => {
               alt={`${project.title ?? project.projectName} logo`}
               width={60}
               height={60}
-              className='opacity-70 transition-opacity duration-300 group-hover:opacity-100'
+              className='size-15 object-contain opacity-70 transition-opacity duration-300 group-hover:opacity-100'
             />
           </div>
         )}
