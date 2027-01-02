@@ -1,3 +1,5 @@
+import type { Node } from '@babel/types'
+
 import type { SiteChange, SiteSlot } from '@/models'
 
 import type { TextRejection } from './normalizeText'
@@ -39,9 +41,29 @@ type Replacement = {
   source: string
 }
 
-type PlannedChange =
-  | { ok: true; replacement: Replacement }
+type TextChange = {
+  slot: SiteSlot
+  syntax: SiteTextSyntax
+  text: string
+}
+
+type CheckedChange =
+  | { ok: true; change: TextChange }
   | { ok: false; reason: ChangeRejection; slotId: string }
+
+// What sits next to a `{...}` child, ignoring whitespace
+type Neighbors = {
+  besideText: boolean
+  // Where the neighboring `{...}` start
+  braces: number[]
+}
+
+type JsxBraces = {
+  // Where the braces of each `name={...}` start
+  attributes: Set<number>
+  // The neighbors of each `{...}` child, by where it starts
+  children: Map<number, Neighbors>
+}
 
 const holdsValue = (
   source: string,
@@ -55,25 +77,68 @@ const holdsValue = (
   }
 }
 
-// Where the braces of each `name={...}` start
-const attributeBraces = (path: string, content: string): Set<number> => {
+const childNeighbors = (
+  content: string,
+  node: Node
+): [number, Neighbors][] => {
+  if (node.type !== 'JSXElement' && node.type !== 'JSXFragment') return []
+  const children = node.children.filter(
+    ({ type, start, end }) =>
+      type !== 'JSXText' ||
+      !/^[ \t\r\n]*$/.test(content.slice(start ?? 0, end ?? 0))
+  )
+  return children.map((child, index) => {
+    const beside = [children[index - 1], children[index + 1]]
+    const neighbors = {
+      besideText: beside.some((near) => near?.type === 'JSXText'),
+      braces: beside.flatMap((near) =>
+        near?.type === 'JSXExpressionContainer' ? [near.start ?? -1] : []
+      ),
+    }
+    return [child.start ?? -1, neighbors]
+  })
+}
+
+const jsxBraces = (path: string, content: string): JsxBraces => {
   const root = parseSource(path, content)
-  const starts = (root ? descendants(root) : []).flatMap((node) =>
+  const nodes = root ? descendants(root) : []
+  const attributes = nodes.flatMap((node) =>
     node.type === 'JSXAttribute' &&
     node.value?.type === 'JSXExpressionContainer'
       ? [node.value.start ?? -1]
       : []
   )
-  return new Set(starts)
+  return {
+    attributes: new Set(attributes),
+    children: new Map(
+      nodes.flatMap((node) => childNeighbors(content, node))
+    ),
+  }
 }
+
+const isBraced = (content: string, { start, end }: SiteSlot): boolean =>
+  content[start - 1] === '{' && content[end] === '}'
+
+// A JSX child in braces whose new text could do without them. Text that starts or ends with a space
+// still needs them.
+const couldUnbrace = (
+  content: string,
+  { attributes }: JsxBraces,
+  { slot, syntax, text }: TextChange
+): boolean =>
+  syntax !== 'jsx_text' &&
+  isBraced(content, slot) &&
+  !attributes.has(slot.start - 1) &&
+  !/^ | $/.test(text)
 
 const replaceSlot = (
   content: string,
-  attributes: Set<number>,
-  { id: slotId, start, end }: SiteSlot,
-  syntax: SiteTextSyntax,
-  text: string
+  braces: JsxBraces,
+  unbraceable: Set<number>,
+  change: TextChange
 ): Replacement => {
+  const { slot, syntax, text } = change
+  const { id: slotId, start, end } = slot
   const quote = content[start] === "'" ? "'" : '"'
 
   if (syntax === 'jsx_text') {
@@ -82,28 +147,31 @@ const replaceSlot = (
     return { slotId, start, end, source }
   }
 
-  // ESLint rejects `{'text'}` in JSX once the text no longer needs the braces, so they go too.
-  // Text that starts or ends with a space still needs them, except in an attribute.
-  const isBraced = content[start - 1] === '{' && content[end] === '}'
-  const isAttribute = isBraced && attributes.has(start - 1)
-  if (isAttribute || (isBraced && !/^ | $/.test(text))) {
-    const source = encodeSource(
-      text,
-      isAttribute ? 'jsx_attribute' : 'jsx_text',
-      quote
-    )
+  // ESLint rejects `{'text'}` once the text no longer needs the braces, so they go too
+  if (isBraced(content, slot) && braces.attributes.has(start - 1)) {
+    const source = encodeSource(text, 'jsx_attribute', quote)
+    return { slotId, start: start - 1, end: end + 1, source }
+  }
+
+  // Without its braces a string joins any text next to it, which can change the spacing, turn the
+  // two into one slot or complete an entity such as `&lt;`. Those keep their braces.
+  const neighbors = braces.children.get(start - 1)
+  const staysApart =
+    !neighbors?.besideText &&
+    !neighbors?.braces.some((brace) => unbraceable.has(brace))
+  if (couldUnbrace(content, braces, change) && staysApart) {
+    const source = encodeSource(text, 'jsx_text')
     return { slotId, start: start - 1, end: end + 1, source }
   }
   return { slotId, start, end, source: encodeSource(text, syntax, quote) }
 }
 
-const planChange = (
+const checkChange = (
   content: string,
-  attributes: Set<number>,
   slot: SiteSlot | undefined,
   { slotId, before, after }: SiteChange
-): PlannedChange => {
-  const reject = (reason: ChangeRejection): PlannedChange => ({
+): CheckedChange => {
+  const reject = (reason: ChangeRejection): CheckedChange => ({
     ok: false,
     reason,
     slotId,
@@ -126,16 +194,7 @@ const planChange = (
 
   const normalized = normalizeText(after)
   if (!normalized.ok) return reject(normalized.reason)
-  return {
-    ok: true,
-    replacement: replaceSlot(
-      content,
-      attributes,
-      slot,
-      syntax,
-      normalized.text
-    ),
-  }
+  return { ok: true, change: { slot, syntax, text: normalized.text } }
 }
 
 /**
@@ -148,15 +207,26 @@ export const applyChanges = ({
   slots,
   changes,
 }: ApplyChangesInput): ApplyChangesResult => {
-  const attributes = attributeBraces(path, content)
-  const replacements: Replacement[] = []
+  const checked: TextChange[] = []
   for (const change of changes) {
     const slot = slots.find(
       ({ id, file }) => id === change.slotId && file === path
     )
-    const planned = planChange(content, attributes, slot, change)
-    if (!planned.ok) return planned
-    replacements.push(planned.replacement)
+    const result = checkChange(content, slot, change)
+    if (!result.ok) return result
+    checked.push(result.change)
+  }
+
+  const braces = jsxBraces(path, content)
+  const unbraceable = new Set(
+    checked
+      .filter((change) => couldUnbrace(content, braces, change))
+      .map(({ slot }) => slot.start - 1)
+  )
+  const replacements: Replacement[] = []
+  for (const change of checked) {
+    const replacement = replaceSlot(content, braces, unbraceable, change)
+    replacements.push(replacement)
   }
 
   // Last first, so the offsets of the ones still to come stay right

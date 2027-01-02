@@ -78,16 +78,40 @@ describe('applyChanges', () => {
   })
 
   it('drops JSX braces that the new text no longer needs', () => {
-    const content = `const a = <C b={'x "y"'}>A{' b'}</C>`
+    const content = `const a = <C b={'x "y"'}><i />{' b'}</C>`
 
     expect(edit(content, { 'x "y"': 'new', ' b': 'c' })).toBe(
-      `const a = <C b='new'>Ac</C>`
+      `const a = <C b='new'><i />c</C>`
     )
     expect(edit(content, { ' b': ' c' })).toBe(content.replace("' b'", "' c'"))
     // Text that ends in an equals sign is not an attribute, and a spaced attribute still is
     expect(edit("const a = <C b= {'x'}>y={'z'}</C>", { x: 'X', z: 'Z' })).toBe(
-      "const a = <C b= 'X'>y=Z</C>"
+      "const a = <C b= 'X'>y={'Z'}</C>"
     )
+    expect(edit("const a = <p>\n  {'x'}\n</p>", { x: 'X' })).toBe(
+      'const a = <p>\n  X\n</p>'
+    )
+  })
+
+  it.each([
+    ["<p>\n  Hello\n  {'World'}\n  !\n</p>", { World: 'There' }],
+    ["<p>\n  {'One'}\n  {'Two'}\n</p>", { One: '1', Two: '2' }],
+    ["<p>{'One'} {'Two'}</p>", { One: '1', Two: '2' }],
+    [
+      "<p>\n  A modern template\n  {' with authentication'}\n</p>",
+      { ' with authentication': 'for teams' },
+    ],
+    ["<p>A &{'x'}</p>", { x: 'lt; y' }],
+    ["<>{'x'} done</>", { x: 'y' }],
+  ])('keeps braces that hold text apart in %j', (jsx, edits) => {
+    const content = `const a = ${jsx}`
+    const expected = Object.entries<string>(edits).reduce(
+      (source, [before, after]) =>
+        source.replace(`'${before}'`, `'${after}'`),
+      content
+    )
+
+    expect(edit(content, edits)).toBe(expected)
   })
 
   it.each([
@@ -135,7 +159,7 @@ describe('applyChanges', () => {
     const eslint = new ESLint({
       ruleFilter: ({ ruleId }) => rules.includes(ruleId),
     })
-    const content = `export const a = <C b='One' c={'x "y" \\'z'}>Two{' three'}</C>
+    const content = `export const a = <C b='One' c={'x "y" \\'z'}>Two<i />{' three'}</C>
 export const d = ['Four', \`Five\`, "Six"]
 `
     const lint = async (source: string): Promise<string[]> => {
