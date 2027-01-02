@@ -52,10 +52,10 @@ describe('ContactSection', () => {
     expect(screen.getByTestId('contact-form')).toBeInTheDocument()
   })
 
-  it('renders status information with typewriter effects', () => {
+  it('renders status information with typewriter effects', async () => {
     render(<ContactSection />)
 
-    expect(screen.getByText('RESPONSE TIME: < 24 HOURS')).toBeInTheDocument()
+    expect(await screen.findByText('RESPONSE TIME: < 24 HOURS')).toBeInTheDocument()
     expect(
       screen.getByText('AVAILABILITY: OPEN FOR PROJECTS')
     ).toBeInTheDocument()
