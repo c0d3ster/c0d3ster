@@ -78,9 +78,19 @@ describe('findPublishedSlots', () => {
     expect(ref).toEqual(refTo(slots, 1))
   })
 
-  it('leaves out text that joined its neighbor', () => {
-    const { ref } = publish(page(`<p>Hello {'world '}</p>`), 1, 'planet')
+  it('points at text that sits beside other text', () => {
+    const content = page(`<p>Hello {'world '}</p>`)
+    const { slots, ref } = publish(content, 1, 'planet')
 
-    expect(ref).toBeUndefined()
+    expect(ref).toEqual(refTo(slots, 1))
+  })
+
+  it('leaves out text that joined its neighbor', () => {
+    const content = page(`<p>Hello {'world '}</p>`)
+    const { id: slotId, kind, value: before } = slotsOf(content)[1]!
+    const changes = [{ slotId, kind, before, after: 'planet' }]
+    const edited = page('<p>Hello planet</p>')
+
+    expect(findPublishedSlots({ path, content, edited, changes }).size).toBe(0)
   })
 })
